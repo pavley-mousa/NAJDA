@@ -14,7 +14,7 @@ It models synthetic patient generation, ambulance dispatch and transport, hospit
 - **The UI is not yet connected to the SimPy engine.** Dashboard figures and the schematic map are demonstration data, not simulation results.
 - Core code review and metric correctness improvements remain in progress.
 
-See [the development roadmap](docs/DEVELOPMENT_ROADMAP.md) for task status and acceptance checks.
+See [development progress](docs/DEVELOPMENT_PROGRESS.md) for the current milestone and [the development roadmap](docs/DEVELOPMENT_ROADMAP.md) for detailed tasks and acceptance checks.
 
 ## UI preview
 
@@ -46,11 +46,12 @@ See [PROJECT_SCOPE.md](docs/PROJECT_SCOPE.md) for project objectives and boundar
 
 ## Repository structure
 
-```text
+~~~text
 NAJDA/
 ├── docs/
 │   ├── PROJECT_SCOPE.md
 │   ├── SYSTEM_MODEL.md
+│   ├── DEVELOPMENT_PROGRESS.md
 │   └── DEVELOPMENT_ROADMAP.md
 ├── tests/
 ├── ui/
@@ -72,47 +73,47 @@ NAJDA/
 ├── main.py
 ├── requirements.txt
 └── .gitignore
-```
+~~~
 
 ## Setup
 
 From the repository root, create and activate a virtual environment:
 
-```powershell
+~~~powershell
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
-```
+~~~
 
 Install all simulation and UI dependencies:
 
-```powershell
+~~~powershell
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-```
+~~~
 
 ## Run one simulation
 
-```powershell
+~~~powershell
 python main.py
-```
+~~~
 
 Example with custom parameters:
 
-```powershell
+~~~powershell
 python main.py --seed 1 --patients 40 --ambulances 6 --strategy least_loaded
-```
+~~~
 
 ## Run tests
 
-```powershell
+~~~powershell
 python -m pytest -v
-```
+~~~
 
 ## Run the UI prototype
 
-```powershell
+~~~powershell
 streamlit run ui/ui_app.py
-```
+~~~
 
 The UI currently uses synthetic demonstration values and a schematic map. Do not interpret these as live hospital or ambulance data.
 

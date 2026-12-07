@@ -1,8 +1,9 @@
 # NAJDA — Development Roadmap
 
-**Purpose:** One source of truth for the implementation tasks and current progress.  
+**Purpose:** One source of truth for detailed implementation tasks, progress status, and acceptance checks.  
 **Working mode:** Solo developer, incremental delivery.  
-**Rule:** A task is marked complete only after its acceptance checks pass.
+**Rule:** A task is marked complete only after its acceptance checks pass.  
+**Progress dashboard:** See [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md) for the compact milestone checklist. This roadmap remains the detailed task tracker; the dashboard does not duplicate acceptance criteria.
 
 ## Progress summary
 
@@ -11,7 +12,7 @@
 | 01 | Project scope and problem definition | Complete |
 | 02 | Conceptual system model | Complete |
 | 03 | Python environment and repository setup | Complete |
-| 04 | Data models and configuration | Implemented; review ongoing |
+| 04 | Data models and configuration | Implemented; validation review and full-suite verification ongoing |
 | 05 | Probability and random-number generation | Implemented; validation ongoing |
 | 06 | Input modeling | Partially implemented |
 | 07 | Incident generation and ambulance dispatch | Implemented; correctness fixes required |
@@ -22,7 +23,7 @@
 | 12 | UI integration with the simulation engine | UI prototype only; integration pending |
 | 13 | Final documentation, report, and presentation | Pending |
 
-Current test baseline reported by the developer: **28 tests passed** on the local project copy. This is a test-suite result, not proof that every model assumption or metric is correct.
+The previous local test baseline reported by the developer was **28 tests passed**. That historical result has not been re-run against the latest data-model and configuration changes, so it is not treated as current verification.
 
 ---
 
@@ -38,7 +39,7 @@ Deliverables:
 - Document limitations and responsible-use constraints.
 
 Acceptance checks:
-- `docs/PROJECT_SCOPE.md` exists.
+- docs/PROJECT_SCOPE.md exists.
 - The model is clearly identified as an academic simulation.
 - No real hospital performance or patient outcome is claimed.
 
@@ -54,7 +55,7 @@ Deliverables:
 - Record initial assumptions and model inputs/outputs.
 
 Acceptance checks:
-- `docs/SYSTEM_MODEL.md` contains the conceptual model.
+- docs/SYSTEM_MODEL.md contains the conceptual model.
 - Patient flow and resource interactions are internally consistent.
 - Deferred features are clearly separated from the initial model.
 
@@ -72,26 +73,31 @@ Deliverables:
 Acceptance checks:
 - Required packages import successfully.
 - Virtual environments and secrets are excluded from Git.
-- GitHub `main` is synchronized with the local working tree.
+- GitHub main is synchronized with the local working tree.
 
 ## Task 04 — Data Models and Configuration
 
 **Course alignment:** Chapter 1  
-**Status:** Implemented; review ongoing
+**Status:** Implemented; validation review and full-suite verification ongoing
 
 Files:
-- `models.py`
-- `config.py`
+- models.py
+- config.py
+- tests/test_models.py
+- tests/test_config.py
 
 Work:
 - Represent Incident, Patient, Ambulance, Hospital, and event records.
 - Keep capacities, distributions, fleet size, and experiment parameters configurable.
 - Validate invalid IDs, priorities, service labels, and parameter ranges.
+- Validate probability maps and distribution parameters before simulation setup.
+- Ensure ambulance base hospitals and network identifiers are consistent.
 
 Acceptance checks:
-- Model unit tests pass.
+- Model and configuration unit tests pass.
 - Invalid configurations fail with clear errors.
 - No simulation parameters are duplicated as unexplained constants across modules.
+- The complete test suite passes after the changes.
 
 ## Task 05 — Probability and Random-Number Generation
 
@@ -99,8 +105,8 @@ Acceptance checks:
 **Status:** Implemented; validation ongoing
 
 Files:
-- `probability.py`
-- `random_generator.py`
+- probability.py
+- random_generator.py
 
 Work:
 - Validate PMFs.
@@ -120,7 +126,7 @@ Acceptance checks:
 **Status:** Partially implemented
 
 File:
-- `input_modeling.py`
+- input_modeling.py
 
 Work:
 - Document synthetic input assumptions and parameters.
@@ -139,14 +145,14 @@ Acceptance checks:
 **Status:** Implemented; correctness fixes required
 
 Files:
-- `incident_generator.py`
-- `ambulance.py`
-- `simulation.py`
+- incident_generator.py
+- ambulance.py
+- simulation.py
 
 Work:
 - Generate a finite patient population and release patients over simulated time.
 - Maintain ambulance states and availability.
-- Simulate travel to the incident, pickup, hospital transport, and return.
+- Simulate travel to the scene, pickup, hospital transport, and return.
 - Apply priority with FIFO for equal-priority patients.
 
 Review items:
@@ -165,8 +171,8 @@ Acceptance checks:
 **Status:** Implemented; correctness fixes required
 
 Files:
-- `hospital.py`
-- `allocation.py`
+- hospital.py
+- allocation.py
 
 Work:
 - Model triage and emergency-treatment queues.
@@ -191,13 +197,12 @@ Acceptance checks:
 **Status:** Implemented; edge-case review required
 
 File:
-- `inventory.py`
+- inventory.py
 
 Work:
 - Track on-hand and on-order quantities independently per hospital.
 - Apply periodic review interval N and target level M.
-- Calculate order quantity:
-  `Q_i = max(0, M - (on_hand + on_order))`.
+- Calculate order quantity: Qi = max(0, M - (on_hand + on_order)).
 - Receive replenishment after lead time.
 - Record consumption and shortages.
 
@@ -213,7 +218,7 @@ Acceptance checks:
 **Status:** Implemented; metric definitions require correction
 
 File:
-- `metrics.py`
+- metrics.py
 
 Work:
 - Define each KPI precisely.
@@ -238,8 +243,8 @@ Acceptance checks:
 **Status:** Partially implemented
 
 Files:
-- `experiments.py`
-- `tests/`
+- experiments.py
+- tests/
 
 Work:
 - Run multiple independent replications.
@@ -261,7 +266,7 @@ Acceptance checks:
 **Status:** UI prototype only; integration pending
 
 Files:
-- `ui/ui_app.py`
+- ui/ui_app.py
 
 Work:
 - Preserve the current NAJDA visual identity and four main screens.
@@ -299,8 +304,9 @@ Acceptance checks:
 ## Scope-control rules
 
 - Work on one task at a time; do not start the next task until the current task's acceptance checks pass.
-- Do not create separate task lists in multiple documents. Update this roadmap as the single task tracker.
-- `PROJECT_SCOPE.md` defines **why and what is in scope**.
-- `SYSTEM_MODEL.md` defines **how the modeled system behaves**.
-- This roadmap defines **what to implement next and how completion is checked**.
+- Do not create separate task lists in multiple documents. Update this roadmap as the single detailed task tracker.
+- PROJECT_SCOPE.md defines why and what is in scope.
+- SYSTEM_MODEL.md defines how the modeled system behaves.
+- This roadmap defines what to implement next and how completion is checked.
+- DEVELOPMENT_PROGRESS.md is only a compact milestone dashboard and does not duplicate detailed task acceptance checks.
 - Inter-hospital transfers, ICU pathways, live maps, real data connections, and medical decision support are not part of the initial deliverable. Add them only if the base model is correct and the course requirements are already met.
