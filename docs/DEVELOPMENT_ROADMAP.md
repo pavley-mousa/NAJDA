@@ -1,0 +1,306 @@
+# NAJDA — Development Roadmap
+
+**Purpose:** One source of truth for the implementation tasks and current progress.  
+**Working mode:** Solo developer, incremental delivery.  
+**Rule:** A task is marked complete only after its acceptance checks pass.
+
+## Progress summary
+
+| Task | Workstream | Status |
+|---|---|---|
+| 01 | Project scope and problem definition | Complete |
+| 02 | Conceptual system model | Complete |
+| 03 | Python environment and repository setup | Complete |
+| 04 | Data models and configuration | Implemented; review ongoing |
+| 05 | Probability and random-number generation | Implemented; validation ongoing |
+| 06 | Input modeling | Partially implemented |
+| 07 | Incident generation and ambulance dispatch | Implemented; correctness fixes required |
+| 08 | Hospital queues and allocation | Implemented; correctness fixes required |
+| 09 | Inventory and replenishment | Implemented; edge-case review required |
+| 10 | Metrics and output analysis | Implemented; metric definitions require correction |
+| 11 | Experiments, verification, and validation | Partially implemented |
+| 12 | UI integration with the simulation engine | UI prototype only; integration pending |
+| 13 | Final documentation, report, and presentation | Pending |
+
+Current test baseline reported by the developer: **28 tests passed** on the local project copy. This is a test-suite result, not proof that every model assumption or metric is correct.
+
+---
+
+## Task 01 — Project Scope and Problem Definition
+
+**Course alignment:** Chapter 1  
+**Status:** Complete
+
+Deliverables:
+- Define the emergency-response problem and research question.
+- Set project objectives and boundaries.
+- Distinguish fictional/synthetic inputs from real-world facts.
+- Document limitations and responsible-use constraints.
+
+Acceptance checks:
+- `docs/PROJECT_SCOPE.md` exists.
+- The model is clearly identified as an academic simulation.
+- No real hospital performance or patient outcome is claimed.
+
+## Task 02 — Conceptual System Model
+
+**Course alignment:** Chapter 1  
+**Status:** Complete
+
+Deliverables:
+- Define entities, attributes, activities, resources, queues, state variables, and events.
+- Define the system boundary and environment.
+- Document the patient flow and allocation rules.
+- Record initial assumptions and model inputs/outputs.
+
+Acceptance checks:
+- `docs/SYSTEM_MODEL.md` contains the conceptual model.
+- Patient flow and resource interactions are internally consistent.
+- Deferred features are clearly separated from the initial model.
+
+## Task 03 — Environment and Repository Setup
+
+**Course alignment:** Development foundation  
+**Status:** Complete
+
+Deliverables:
+- Python virtual environment.
+- Root dependency file.
+- Git repository and ignore rules.
+- SimPy import and environment test.
+
+Acceptance checks:
+- Required packages import successfully.
+- Virtual environments and secrets are excluded from Git.
+- GitHub `main` is synchronized with the local working tree.
+
+## Task 04 — Data Models and Configuration
+
+**Course alignment:** Chapter 1  
+**Status:** Implemented; review ongoing
+
+Files:
+- `models.py`
+- `config.py`
+
+Work:
+- Represent Incident, Patient, Ambulance, Hospital, and event records.
+- Keep capacities, distributions, fleet size, and experiment parameters configurable.
+- Validate invalid IDs, priorities, service labels, and parameter ranges.
+
+Acceptance checks:
+- Model unit tests pass.
+- Invalid configurations fail with clear errors.
+- No simulation parameters are duplicated as unexplained constants across modules.
+
+## Task 05 — Probability and Random-Number Generation
+
+**Course alignment:** Chapters 2 and 5  
+**Status:** Implemented; validation ongoing
+
+Files:
+- `probability.py`
+- `random_generator.py`
+
+Work:
+- Validate PMFs.
+- Generate categorical and continuous random variates.
+- Support documented distributions used by the model.
+- Calculate sample mean, variance, and standard deviation.
+- Keep named random streams reproducible from a seed.
+
+Acceptance checks:
+- Same seed and same call sequence reproduce the same values.
+- Distribution parameter validation is tested.
+- Generated samples are checked against theoretical properties with appropriate tolerances.
+
+## Task 06 — Input Modeling
+
+**Course alignment:** Chapter 6  
+**Status:** Partially implemented
+
+File:
+- `input_modeling.py`
+
+Work:
+- Document synthetic input assumptions and parameters.
+- Summarize generated input samples.
+- Demonstrate goodness-of-fit methods where appropriate.
+- Keep assumed inputs distinct from measured observations.
+
+Acceptance checks:
+- Every input distribution has a documented reason and parameter source.
+- Synthetic values are never described as fitted real hospital data.
+- Tests cover small samples and invalid parameters.
+
+## Task 07 — Incident Generation and Ambulance Dispatch
+
+**Course alignment:** Chapters 2, 3, 5, and 6  
+**Status:** Implemented; correctness fixes required
+
+Files:
+- `incident_generator.py`
+- `ambulance.py`
+- `simulation.py`
+
+Work:
+- Generate a finite patient population and release patients over simulated time.
+- Maintain ambulance states and availability.
+- Simulate travel to the incident, pickup, hospital transport, and return.
+- Apply priority with FIFO for equal-priority patients.
+
+Review items:
+- Ensure a patient is not removed from the priority queue and held while no ambulance is available; later higher-priority arrivals must be handled according to the declared dispatch rule.
+- Define ambulance waiting time separately from travel-to-scene and pickup time.
+- Include unfinished ambulance trips in end-of-run utilization accounting.
+
+Acceptance checks:
+- Priority ordering is tested with more than one waiting patient.
+- Ambulance capacity is never exceeded.
+- Every trip has consistent start, travel, return, and availability timestamps.
+
+## Task 08 — Hospital Queues and Allocation
+
+**Course alignment:** Chapter 3  
+**Status:** Implemented; correctness fixes required
+
+Files:
+- `hospital.py`
+- `allocation.py`
+
+Work:
+- Model triage and emergency-treatment queues.
+- Enforce staff, doctor, and treatment-space capacities.
+- Compare nearest eligible, least loaded, and nearest capable strategies.
+- Define queue discipline and no-eligible-hospital handling.
+
+Review items:
+- Request doctor and treatment-space resources without unintentionally reserving one while waiting for the other.
+- Measure waiting time from the end of triage until all treatment resources are acquired.
+- Correct busy-time accumulation so a newly acquired resource is not counted as busy before service begins.
+- Ensure allocation load measures do not accidentally double-count the same work without an explicit definition.
+
+Acceptance checks:
+- Tests verify priority/FIFO behavior.
+- Concurrent treatment never exceeds configured capacity.
+- Resource utilization is between 0 and 1 and matches known small test cases.
+
+## Task 09 — Inventory and Replenishment
+
+**Course alignment:** Chapter 4  
+**Status:** Implemented; edge-case review required
+
+File:
+- `inventory.py`
+
+Work:
+- Track on-hand and on-order quantities independently per hospital.
+- Apply periodic review interval N and target level M.
+- Calculate order quantity:
+  `Q_i = max(0, M - (on_hand + on_order))`.
+- Receive replenishment after lead time.
+- Record consumption and shortages.
+
+Acceptance checks:
+- Multiple outstanding orders do not inflate inventory position.
+- Replenishment occurs at the correct simulation time.
+- Inventory never becomes negative.
+- Shortage units and order events reconcile.
+
+## Task 10 — Metrics and Output Analysis
+
+**Course alignment:** Chapter 7  
+**Status:** Implemented; metric definitions require correction
+
+File:
+- `metrics.py`
+
+Work:
+- Define each KPI precisely.
+- Calculate queue waiting times, response time, time in system, and utilization.
+- Calculate mean, variance, standard deviation, percentiles, and confidence intervals where sample size permits.
+- Keep censored/incomplete cases separate from completed cases.
+
+Review items:
+- Ambulance queue waiting must not include travel-to-scene and pickup time.
+- Treatment waiting must include the complete wait for required treatment resources.
+- Time-in-system must use the correct start and completion timestamps.
+- In-progress ambulances at the simulation horizon must contribute their elapsed busy time.
+
+Acceptance checks:
+- KPI calculations are tested using hand-computable examples.
+- Empty and one-observation samples are handled explicitly.
+- Resource and queue metrics have documented definitions.
+
+## Task 11 — Experiments, Verification, and Validation
+
+**Course alignment:** Chapters 1, 3, and 7  
+**Status:** Partially implemented
+
+Files:
+- `experiments.py`
+- `tests/`
+
+Work:
+- Run multiple independent replications.
+- Compare allocation strategies under comparable input conditions.
+- Preserve all custom base configuration values during replications.
+- Use confidence intervals and uncertainty summaries appropriately.
+- Verify simplified M/M/1 or M/M/c cases against theoretical expectations.
+- Document validation limits due to synthetic data.
+
+Acceptance checks:
+- Replication count and seeds are controlled.
+- Custom hospital, distribution, and inventory settings survive replication setup.
+- Verification tests use stable tolerances and sufficient simulated observations.
+- The report distinguishes verification from real-world validation.
+
+## Task 12 — UI Integration
+
+**Course alignment:** Demonstration and reporting layer  
+**Status:** UI prototype only; integration pending
+
+Files:
+- `ui/ui_app.py`
+
+Work:
+- Preserve the current NAJDA visual identity and four main screens.
+- Replace hardcoded demo metrics with actual simulation results.
+- Make the Run Simulation button call the simulation interface.
+- Display the selected scenario, seed, allocation strategy, and run status.
+- Label any remaining schematic map or synthetic demo data clearly.
+
+Acceptance checks:
+- UI runs without errors.
+- Running a scenario calls the real SimPy engine.
+- Displayed KPIs match the returned simulation result.
+- No demo values are shown as real simulation outputs.
+
+## Task 13 — Final Documentation and Submission
+
+**Course alignment:** Final academic delivery  
+**Status:** Pending
+
+Deliverables:
+- Update README with accurate project status and run instructions.
+- Keep the project scope and conceptual model consistent with implemented behavior.
+- Write architecture and assumptions documentation only where needed.
+- Prepare a project report, presentation outline, and code/viva explanation.
+- Record limitations and future work.
+
+Acceptance checks:
+- A clean environment can install dependencies and run the tests.
+- A reviewer can run one simulation and the Streamlit UI using documented commands.
+- Every claimed feature is implemented and tested.
+- The student can explain the main simulation flow and key code modules.
+
+---
+
+## Scope-control rules
+
+- Work on one task at a time; do not start the next task until the current task's acceptance checks pass.
+- Do not create separate task lists in multiple documents. Update this roadmap as the single task tracker.
+- `PROJECT_SCOPE.md` defines **why and what is in scope**.
+- `SYSTEM_MODEL.md` defines **how the modeled system behaves**.
+- This roadmap defines **what to implement next and how completion is checked**.
+- Inter-hospital transfers, ICU pathways, live maps, real data connections, and medical decision support are not part of the initial deliverable. Add them only if the base model is correct and the course requirements are already met.
