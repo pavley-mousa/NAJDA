@@ -1,0 +1,31 @@
+from ambulance import AmbulanceUnit, euclidean, travel_minutes
+from config import AmbulanceConfig, default_config
+
+
+def test_ambulance_status_transitions():
+    unit = AmbulanceUnit(AmbulanceConfig("AMB-01", "H1", 0.0, 0.0))
+    assert unit.status == "idle"
+    unit.set_status("to_scene")
+    unit.set_status("at_scene")
+    unit.set_status("to_hospital")
+    unit.set_status("returning")
+    unit.set_status("idle")
+    assert unit.status == "idle"
+
+
+def test_invalid_status_rejected():
+    unit = AmbulanceUnit(AmbulanceConfig("AMB-01", "H1", 0.0, 0.0))
+    try:
+        unit.set_status("flying")
+        raise AssertionError("should have failed")
+    except ValueError:
+        pass
+
+
+def test_travel_time_positive_and_scales_with_distance():
+    cfg = default_config()
+    near = travel_minutes(0, 0, 1, 0, cfg, None)
+    far = travel_minutes(0, 0, 10, 0, cfg, None)
+    assert near > 0
+    assert far > near
+    assert abs(euclidean(0, 0, 3, 4) - 5) < 1e-9

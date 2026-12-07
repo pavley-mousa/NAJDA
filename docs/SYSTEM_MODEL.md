@@ -1,241 +1,269 @@
-# NAJDA — Conceptual System Model
+# NAJDA – Conceptual System Model
 
-**Task:** 02 — Conceptual Modeling  
+**Task:** 02 – Conceptual Modeling  
 **Version:** 1.0  
 **Project type:** Academic discrete-event simulation  
-**Implementation:** Python and SimPy  
-**Status:** Initial conceptual model; detailed parameters will be finalized during implementation.
+**Implementation:** Python + SimPy  
+**Status:** Initial conceptual model; parameters will be finalized during implementation.
 
-## 1. Purpose
+---
 
-This document defines the system represented by NAJDA before implementation. It describes the system boundary, entities, attributes, activities, resources, queues, state variables, events, inputs, outputs, and simplifying assumptions.
+## 1. Purpose of the Conceptual Model
 
-The model represents a **fictional network of hospitals responding to one simulated mass-casualty incident**. The Warraq incident is an inspiration only. NAJDA does not reconstruct that event or assess any real hospital or emergency-response team. Operational data are synthetic.
+This document describes what the NAJDA simulation represents before the system is translated into Python code. It defines the system boundary, entities, attributes, activities, resources, queues, state variables, events, inputs, outputs, and simplifying assumptions.
+
+The model represents a **fictional network of hospitals responding to one simulated mass-casualty incident**. The Warraq incident is the project's inspiration only. NAJDA does not reconstruct that event and does not assess the performance of any real hospital, ambulance service, or emergency-response team. All operational data in the initial model will be synthetic.
 
 ## 2. System Definition
 
-The system begins when an emergency incident is reported and synthetic patient cases are generated. It includes ambulance dispatch and transport, hospital selection, patient processing through hospital emergency services, and tracking of selected medical supplies.
+The simulated system begins when an emergency incident is reported and the model generates the patients associated with that incident. It represents the dispatch of ambulances, transportation of patients, selection of a destination hospital, and the processing of patients through hospital emergency services.
 
-**Study question:** How do ambulance-dispatch and hospital-allocation policies affect response time, patient waiting time, hospital workload, resource utilization, and inventory shortages?
+The model also tracks selected medical supplies at each hospital and represents inventory consumption and replenishment.
 
-## 3. System Boundary
+**Main study question:** How do different ambulance-dispatch and hospital-allocation policies affect patient waiting time, response time, hospital workload, resource utilization, and inventory shortages in a simulated emergency network?
 
-### Inside the boundary
+## 3. System Boundary and Environment
 
-- One simulated incident and synthetic patient population.
+### 3.1 Inside the system boundary
+
+- One simulated emergency incident.
+- A generated group of patients with synthetic attributes.
 - A configurable ambulance fleet.
-- Fictional incident and hospital locations.
-- Three configurable fictional hospitals.
-- Ambulance dispatch, travel to scene, pickup, travel to hospital, and return-to-base time.
+- A fictional incident location and fictional hospital locations.
+- Three configurable hospitals in the initial version.
+- Ambulance dispatch, scene travel, pickup, hospital transport, and return-to-base time.
 - Hospital selection using configurable allocation strategies.
-- Hospital triage and emergency-treatment queues.
-- Limited staff and treatment-space capacity.
-- Medical-supply consumption, periodic review, and replenishment.
-- Event logging and performance measurement.
+- Hospital arrival, triage queue, treatment queue, and limited staff/treatment capacity.
+- Consumption of selected generic medical supplies during simulated treatment.
+- Periodic inventory review and replenishment with a configurable lead time.
+- Event logging, performance measurement, and comparison of experiments.
 
-### Outside the boundary
+### 3.2 Outside the system boundary
 
-- Live emergency-call or government dispatch systems.
-- Real GPS, live traffic, or road-network routing.
-- Real patient records or personal data.
-- Medical diagnosis, treatment recommendations, or clinical decisions.
-- Verified real hospital capacity or operational records.
-- Detailed long-term clinical outcomes or every hospital department.
+- Real emergency-call and government dispatch systems.
+- Real GPS tracking, live road traffic, and road-network routing.
+- Real patient records or personally identifiable information.
+- Medical diagnosis, treatment recommendations, or clinical decision-making.
+- Real hospital operating capacity, actual ambulance availability, or verified operational data.
+- Detailed clinical outcomes and long-term patient recovery.
+- Detailed modelling of every hospital department.
 
-The environment supplies synthetic incident inputs, travel-time assumptions, and replenishment deliveries after modelled lead times. There are no live external-service connections.
+### 3.3 Environment inputs
+
+The environment provides the incident occurrence, the synthetic incident-to-hospital travel-time assumptions, and replenishment deliveries after their modelled lead times. These are represented as inputs to the simulation; they are not connected to live external services.
 
 ## 4. Model Classification
 
-| Characteristic | Classification |
+| Characteristic | NAJDA model |
 |---|---|
-| System type | Open: cases and supply deliveries enter; completed cases leave |
-| Behaviour | Stochastic: selected arrivals, attributes, travel times, service times, and demand vary |
-| Time | Dynamic |
-| Event structure | Discrete-event |
-| Run type | Terminating, with an initial configurable horizon of 120 simulated minutes |
+| System type | Open system: patients and supply deliveries enter, while completed cases leave the modelled process |
+| Behaviour | Stochastic: arrivals, patient attributes, travel times, service times, and selected supply demands may vary |
+| Time representation | Dynamic: the system state changes as simulation time advances |
+| Event structure | Discrete-event: state changes occur at identifiable events such as arrival, service start, and service completion |
+| Run type | Terminating simulation with a configurable observation horizon; the initial target is 120 simulated minutes |
 
-## 5. Entities and Attributes
+## 5. Main Entities and Attributes
 
-| Entity | Example attributes | Role |
+Entities are the objects of interest that move through, or are represented within, the system. Attributes describe their properties.
+
+| Entity | Important attributes | Purpose in the model |
 |---|---|---|
-| Incident | ID, location, report time, patient count | Generates patient cases |
-| Patient | ID, incident ID, priority label, required service, creation time, assigned hospital, status | Moves through ambulance and hospital processes |
-| Ambulance | ID, status, current location, available time | Transports one patient per trip in the initial model |
-| Hospital | ID, location, supported services, configured capacities | Destination with limited service resources |
-| Supply item | ID, on-hand quantity, on-order quantity, target level, review period, lead time | Tracks generic medical supplies |
-| Replenishment order | ID, hospital, item, quantity, order time, expected arrival | Replenishes inventory |
+| Incident | `incident_id`, `location_id`, `report_time`, `patient_count` | Represents the simulated emergency event |
+| Patient | `patient_id`, `incident_id`, `priority`, `required_service`, `creation_time`, `assigned_hospital`, `status` | Moves through ambulance and hospital processes |
+| Ambulance | `ambulance_id`, `current_status`, `current_location`, `available_time` | Transports one patient per trip in the initial model |
+| Hospital | `hospital_id`, `location_id`, `supported_services`, configured capacities | Represents a destination and its available service resources |
+| Supply item | `item_id`, `on_hand`, `on_order`, `target_level`, `review_period`, `lead_time` | Tracks a generic medical-supply item at a hospital |
+| Replenishment order | `order_id`, `hospital_id`, `item_id`, `quantity`, `order_time`, `expected_arrival_time` | Represents an order placed to replenish inventory |
 
-Patient priority and required-service categories are synthetic operational labels for testing policies. They are not clinical assessments or treatment instructions.
+Patient priority and required-service values are **synthetic operational labels** used to test queue and allocation policies. They are not clinical assessments or treatment instructions.
 
 ## 6. Resources
 
-| Resource | Use | Capacity |
-|---|---|---|
-| Ambulances | Dispatch and transportation | Configured fleet size |
-| Triage staff | Initial assessment | Configured count per hospital |
-| Emergency doctors | Treatment | Configured count per hospital |
-| Treatment spaces | Emergency treatment | Configured count per hospital |
+Resources have limited capacity. A process may need to request a resource and wait until it becomes available.
 
-ICU beds and inter-hospital transfers are deferred until the base model is working and verified.
+| Resource | Where it is used | Capacity source |
+|---|---|---|
+| Ambulances | Dispatch and transportation | Configurable fleet size |
+| Triage staff | Initial hospital assessment queue | Configured staff count per hospital |
+| Emergency doctors | Treatment queue | Configured doctor count per hospital |
+| Treatment spaces | Emergency treatment | Configured treatment-space count per hospital |
+
+For the initial model, ICU beds and inter-hospital transfers are not part of the core patient pathway. They may be added only after the base model works and is verified.
 
 ## 7. Activities and Processes
 
+Activities consume simulated time and may require one or more resources.
+
 | Activity | Description | Main time input |
 |---|---|---|
-| Incident and patient generation | Creates incident and synthetic patient group | Incident configuration |
-| Ambulance dispatch | Assigns available ambulance to waiting patient | Dispatch rule and availability |
-| Travel to scene | Ambulance travels to incident | Synthetic travel-time input |
-| Scene pickup | Patient boards ambulance | Configured pickup duration |
-| Hospital selection | Allocation policy selects eligible hospital | Capability, travel time, current load |
-| Travel to hospital | Ambulance transports patient | Synthetic travel-time input |
-| Triage | Patient waits and receives initial assessment | Triage service-time distribution |
-| Emergency treatment | Patient waits and receives modelled service | Treatment service-time distribution |
-| Ambulance return | Ambulance returns to base | Synthetic return-time input |
-| Inventory review | Hospital checks inventory position | Review period N |
-| Replenishment | Ordered supply arrives | Lead-time input |
+| Incident reporting and patient generation | Creates the incident and its synthetic patient group | Incident configuration / generation rule |
+| Ambulance dispatch | Assigns an available ambulance to a waiting patient | Dispatch rule and ambulance availability |
+| Travel to incident scene | Ambulance travels from its current location to the incident | Synthetic travel-time input |
+| Scene pickup | Patient is assigned to the ambulance | Configured pickup duration |
+| Destination selection | Allocation policy selects an eligible hospital | Hospital capabilities, estimated travel time, and current load |
+| Travel to hospital | Ambulance transports the patient to the selected hospital | Synthetic travel-time input |
+| Hospital triage | Patient waits for and receives an initial assessment | Triage service-time distribution |
+| Emergency treatment | Patient waits for and receives the modelled service | Treatment service-time distribution |
+| Ambulance return | Ambulance returns to its base and becomes available again | Synthetic return-time input |
+| Inventory review | Hospital checks inventory position at scheduled review times | Review period `N` |
+| Replenishment | Ordered supply arrives after the configured delay | Lead-time input |
 
 ## 8. Queueing-System Design
 
-Each hospital has two initial service stages:
+Each hospital has two service stages in the initial model:
 
 1. **Triage queue:** patients wait for an available triage staff member.
-2. **Emergency-treatment queue:** patients wait for an available doctor and treatment space.
+2. **Emergency treatment queue:** patients wait for an available doctor and treatment space.
 
-The initial discipline is priority-based using synthetic priority labels. FIFO applies among patients with equal priority. Queue and resource capacities are configurable. A finite queue capacity is used only when explicitly enabled.
+The initial queue discipline is priority-based using the synthetic patient priority value. FIFO is used among patients with equal priority. Queue capacities and resource capacities are configurable; a finite queue capacity will be used only if it is explicitly enabled in the experiment configuration.
 
-The ambulance-dispatch process also has a waiting list for cases awaiting an available ambulance. It follows the configured priority rule, with FIFO for equal priority.
+The ambulance dispatch process also has a waiting list for patients who have not yet been assigned an available ambulance. Its dispatch order follows the configured priority rule, with FIFO for equal priorities.
 
-Input distributions and parameters will be selected during input modeling. The conceptual model does not assume every process must be exponential.
+The exact probability distributions and their parameters will be selected in the input-modelling task. The conceptual model does not assume that every process must follow an exponential distribution.
 
-## 9. State Variables
+## 9. System State Variables
+
+State variables capture the minimum information needed to describe the system at a point in simulation time.
 
 | State variable | Meaning |
 |---|---|
-| waiting-for-ambulance | Number of patients waiting for an ambulance |
-| available-ambulances | Number of ambulances currently available |
-| ambulances-in-use | Number of ambulances dispatched or travelling |
-| hospital-triage-queue[h] | Number waiting for triage at hospital h |
-| hospital-treatment-queue[h] | Number waiting for treatment at hospital h |
-| busy-triage-staff[h] | Number of triage staff currently busy |
-| busy-doctors[h] | Number of doctors currently busy |
-| occupied-treatment-spaces[h] | Number of treatment spaces currently occupied |
-| inventory-on-hand[h,item] | Available quantity of an item at hospital h |
-| inventory-on-order[h,item] | Quantity ordered but not yet received |
-| patient-status[id] | Current process stage for a patient |
+| `waiting_for_ambulance` | Number of patients waiting for an ambulance |
+| `available_ambulances` | Number of ambulances currently available |
+| `ambulances_in_use` | Number of ambulances dispatched or travelling |
+| `hospital_triage_queue[h]` | Number of patients waiting for triage at hospital `h` |
+| `hospital_treatment_queue[h]` | Number of patients waiting for treatment at hospital `h` |
+| `busy_triage_staff[h]` | Number of triage staff currently busy |
+| `busy_doctors[h]` | Number of doctors currently busy |
+| `occupied_treatment_spaces[h]` | Number of treatment spaces currently occupied |
+| `inventory_on_hand[h, item]` | Available quantity of an item at hospital `h` |
+| `inventory_on_order[h, item]` | Quantity ordered but not yet received |
+| `patient_status[patient_id]` | Current process stage for each patient |
 
-Here, h identifies a hospital and item identifies a generic supply category.
+Here, `h` identifies a hospital and `item` identifies a generic medical-supply category.
 
 ## 10. Events
 
-### Exogenous events
+An event is an instantaneous occurrence that can change the state of the system.
+
+### 10.1 Exogenous events
+
+These originate outside the modelled operational process or are supplied as external inputs:
 
 - Emergency incident reported.
-- External supply delivery becomes available at the end of its modelled lead time.
+- Scheduled or generated external supply delivery becomes available.
 
-### Endogenous events
+### 10.2 Endogenous events
 
-- Patient created.
+These are caused by processes taking place inside the model:
+
+- Patient created from the incident.
 - Ambulance assigned and dispatched.
-- Ambulance arrives at scene.
+- Ambulance arrives at the scene.
 - Patient picked up.
 - Hospital destination selected.
-- Ambulance arrives at hospital.
+- Ambulance arrives at a hospital.
 - Triage starts and completes.
 - Emergency treatment starts and completes.
 - Ambulance returns to base and becomes available.
 - Inventory review occurs and an order is placed.
 - Inventory is consumed or a shortage is recorded.
 
-## 11. Patient Flow
+## 11. High-Level Patient Flow
 
-~~~mermaid
+```mermaid
 flowchart TD
     A[Incident reported] --> B[Generate incident and synthetic patients]
-    B --> C[Wait for available ambulance]
+    B --> C[Patients wait for an available ambulance]
     C --> D[Assign ambulance]
     D --> E[Travel to incident scene]
     E --> F[Pick up patient]
-    F --> G[Select eligible hospital]
+    F --> G[Select eligible hospital using allocation policy]
     G --> H[Transport patient to hospital]
-    H --> I[Join triage queue]
+    H --> I[Join hospital triage queue]
     I --> J[Triage service]
-    J --> K[Join treatment queue]
+    J --> K[Join emergency treatment queue]
     K --> L[Emergency treatment]
-    L --> M[Record supply use and metrics]
-    M --> N[Complete modelled service]
-    E --> O[Ambulance returns to base]
+    L --> M[Record supplies consumed and performance metrics]
+    M --> N[Complete modelled emergency service]
+    E --> O[Ambulance returns to base after transport]
     O --> C
-~~~
+```
 
-The ambulance return process runs independently after the patient is delivered. Inventory review and replenishment run as separate background processes for each hospital.
+The diagram shows the main patient pathway. The ambulance return process runs independently after the patient has been delivered to the hospital. Inventory review and replenishment run as separate background processes for each hospital.
 
-## 12. Hospital Allocation Logic
+## 12. Hospital Allocation Logic – Conceptual Rules
 
-The allocation engine receives a patient and hospital information. It first removes hospitals that do not support the required synthetic service category or cannot accept the case under the experiment's capacity rules. It then applies the selected strategy:
+The allocation engine receives a patient and the available hospital information. It first removes hospitals that do not support the patient's synthetic required-service category or cannot accept the patient under the experiment's capacity rules. It then applies the selected strategy to the eligible hospitals.
 
-- **Nearest eligible hospital:** shortest estimated travel time.
-- **Least-loaded eligible hospital:** lowest defined workload measure.
-- **Nearest capable hospital:** nearest hospital with the required modelled service and capacity.
+The initial strategies to compare are:
 
-If no hospital is eligible, the model records an unallocated case. It must not silently assign the patient to an incapable or full hospital. The exact handling will be implemented and tested.
+- **Nearest eligible hospital:** choose the eligible hospital with the shortest estimated travel time.
+- **Least-loaded eligible hospital:** choose the eligible hospital with the lowest configured load measure.
+- **Nearest capable hospital:** choose the nearest hospital that supports the required service and has sufficient modelled capacity.
 
-## 13. Inventory Logic
+If no hospital is eligible, the model records an unallocated case. It must not silently assign the patient to an incapable or full hospital. The handling of this case will be defined and tested during implementation.
 
-Each hospital maintains its own stock for selected generic medical supplies. Treatment consumes configured quantities. Inventory is reviewed every N simulation-time units. At review time, the model calculates order quantity Qi to raise inventory position toward target level M, considering on-hand and on-order quantities.
+## 13. Inventory Logic – Conceptual Rules
 
-An order is received after its configured lead time. If a treatment requests more stock than is available, the model records a shortage according to the selected experiment rule. Cost values and shortage handling will be defined in the inventory implementation task.
+Each hospital maintains its own inventory for selected generic medical supplies. Treatment consumes a configured quantity of supplies. Inventory is reviewed every `N` simulation-time units. At review time, the model calculates an order quantity `Q_i` to raise the inventory position toward the target level `M`, taking on-hand and on-order quantities into account.
+
+An order is received after its configured lead time. If a treatment requests more stock than is available, the model records the shortage according to the inventory rule selected for that experiment. Exact cost values and shortage-handling rules will be defined in the inventory implementation task.
 
 ## 14. Inputs and Outputs
 
-**Main inputs**
-- Patient count and priority/service mix.
+### 14.1 Main inputs
+
+- Number of patients generated by the incident.
+- Patient priority and required-service mix.
 - Ambulance fleet size and travel-time assumptions.
-- Hospital count and supported services.
+- Number of hospitals and their supported services.
 - Triage staff, doctors, and treatment-space capacities.
 - Triage and treatment service-time distributions.
-- Inventory starting levels, target levels M, review periods N, and lead times.
+- Inventory starting levels, target levels `M`, review periods `N`, and lead times.
 - Allocation strategy and random seed.
 
-**Main outputs**
-- Generated, transported, treated, and unallocated patient counts.
+### 14.2 Main outputs
+
+- Number of patients generated, transported, treated, and left unallocated.
 - Time from incident report to hospital arrival.
 - Waiting time in ambulance, triage, and treatment queues.
 - Total time in the modelled system.
 - Queue lengths over time.
-- Utilization of ambulances, staff, and treatment spaces.
+- Utilization of ambulances, triage staff, doctors, and treatment spaces.
 - Inventory levels, replenishment orders, and shortage quantities/durations.
-- Comparison of allocation strategies across repeated runs.
+- Comparison of the allocation strategies across repeated simulation runs.
 
-## 15. Simplifying Assumptions
+## 15. Initial Simplifying Assumptions
 
-1. One incident is modelled in the initial version.
-2. Three fictional hospitals are used initially; the count is configurable.
-3. Patient and hospital data are synthetic and documented.
-4. Each ambulance transports one patient per trip initially.
-5. Travel times are predefined or generated from synthetic inputs; no live road network is used.
+1. The model contains one incident in its initial version.
+2. The initial network contains three fictional hospitals; the number is configurable.
+3. All patient and hospital data are synthetic and documented in configuration files.
+4. Each ambulance carries one patient per trip in the initial version.
+5. Ambulance travel times are predefined or generated from synthetic inputs; no live road network is used.
 6. Each hospital has one triage stage followed by one emergency-treatment stage.
-7. Patient priority is a synthetic input label, not a medical diagnosis.
-8. Equal-priority patients follow FIFO.
-9. Staff and treatment-space capacities remain fixed during one run.
-10. The initial observation horizon is 120 simulated minutes.
-11. Inventory uses generic supply categories and synthetic demand/replenishment parameters.
+7. Patient priority is an input label generated for the experiment, not a medical diagnosis.
+8. Patients with equal priority follow FIFO order.
+9. Staff and treatment spaces have fixed capacities during one experiment run.
+10. The initial observation horizon is 120 simulated minutes; it can be changed in configuration.
+11. Inventory items are generic supply categories with synthetic consumption and replenishment parameters.
 12. Inter-hospital transfers, ICU pathways, detailed treatment protocols, and clinical outcomes are deferred extensions.
 
 ## 16. Course Alignment
 
 | Course topic | Conceptual-model application |
 |---|---|
-| Chapter 1 — Introduction | Boundary, environment, entities, attributes, activities, events, state variables, assumptions |
-| Chapter 2 — Probability | Random patient attributes, travel times, service times, inventory-demand inputs |
-| Chapter 3 — Queueing Simulation | Calling population, arrivals, queues, disciplines, service mechanisms, limited resources |
-| Chapter 4 — Inventory Simulation | Inventory level, target M, review period N, order quantity Qi, lead time |
-| Chapter 5 — Random-Number Generation | Reproducible generation of random inputs |
-| Chapter 6 — Input Modeling | Selection and parameterization of input distributions |
-| Chapter 7 — Output Analysis | Performance measures and comparison of repeated experiments |
+| Chapter 1 – Introduction | System boundary, environment, entities, attributes, activities, events, state variables, and modelling assumptions |
+| Chapter 2 – Probability | Random patient attributes, travel times, service times, and inventory demand inputs |
+| Chapter 3 – Queuing Simulation | Calling population, arrival process, queues, queue discipline, service mechanisms, and limited resources |
+| Chapter 4 – Inventory Simulation | Inventory level, target level `M`, review period `N`, order quantity `Q_i`, and lead time |
+| Chapter 5 – Random-Number Generation | Reproducible generation of random inputs |
+| Chapter 6 – Input Modeling | Selection and parameterization of input distributions |
+| Chapter 7 – Output Analysis | Performance measures and comparison of repeated experiments |
 
-## 17. Limitations
+## 17. What This Model Does Not Claim
 
-NAJDA is an academic operations-simulation model. It compares hypothetical policies under documented assumptions. It cannot establish what happened at the Warraq incident, evaluate any real hospital, recommend a destination for an actual patient, or replace decisions made by qualified emergency professionals.
+NAJDA is an academic operations-simulation model. It can compare hypothetical policies under documented assumptions. It cannot establish what actually happened at the Warraq incident, evaluate the real readiness of any named hospital, recommend where a real patient should be sent, or replace decisions made by qualified emergency professionals.
 
 ---
-**Task 02 completion criterion:** The boundary, entities, resources, activities, queues, state variables, events, patient flow, and assumptions are documented and internally consistent.
+
+**Completion criterion for Task 02:** The system boundary, entities, resources, activities, queues, state variables, events, patient flow, and initial assumptions are documented and internally consistent. The next task is to create the Python project environment and verify the required libraries.
