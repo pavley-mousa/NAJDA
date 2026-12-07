@@ -266,4 +266,4 @@ NAJDA is an academic operations-simulation model. It can compare hypothetical po
 
 ---
 
-**Completion criterion for Task 02:** The system boundary, entities, resources, activities, queues, state variables, events, patient flow, and initial assumptions are documented and internally consistent. The next task is to create the Python project environment and verify the required libraries.
+**Completion criterion for Task 02:** The system boundary, entities, resources, activities, queues, state variables, events, patient flow, and initial assumptions are documented and internally consistent. Use this document as the conceptual reference when reviewing the implementation. The single source of truth for remaining implementation tasks is [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).
