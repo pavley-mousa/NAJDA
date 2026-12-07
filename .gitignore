@@ -1,10 +1,10 @@
-# Virtual environments
+# Python virtual environments
 .venv/
 .venv-*/
 venv/
 env/
 
-# Python
+# Python cache and packaging
 __pycache__/
 *.py[cod]
 *$py.class
@@ -15,19 +15,26 @@ __pycache__/
 dist/
 build/
 
-# Pytest / coverage
+# Tests and coverage
 .pytest_cache/
 .coverage
 htmlcov/
 
-# IDE / OS
+# IDE and operating system
 .idea/
 .vscode/
 *.swp
 .DS_Store
 Thumbs.db
 
-# Local data and outputs
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Logs and generated/local data
 *.log
 outputs/
 data/local/
+.ipynb_checkpoints/
