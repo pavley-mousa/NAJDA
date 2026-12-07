@@ -1,55 +1,55 @@
 # NAJDA — Emergency Hospital Network Simulation
 
 **Document:** Project Scope  
-**Version:** 1.0  
+**Version:** 1.1  
 **Project type:** Academic discrete-event simulation  
 **Implementation:** Python and SimPy
 
 ## 1. Project Overview
 
-NAJDA models how a fictional network of hospitals may coordinate its response to one large-scale emergency incident. The model focuses on patient generation, ambulance dispatch and transport, hospital allocation, emergency-department queues, limited resources, and medical-supply inventory.
+NAJDA is an academic simulation of a fictional network of hospitals responding to one large-scale emergency incident. It studies how limited ambulances, hospital service capacity, and medical supplies affect the movement and processing of synthetic patient cases.
 
-The project is inspired by public discussion of emergency-response challenges, including the incident associated with the Warraq area. NAJDA does **not** reconstruct or evaluate that event, any real hospital, or any real emergency-response team. Initial hospital capacities, patient attributes, arrival patterns, travel times, service times, and inventory levels are synthetic assumptions for academic experimentation.
+The project is inspired by public discussion of emergency-response challenges, including the incident associated with the Warraq area. NAJDA does **not** reconstruct or evaluate that event, any real hospital, or any real emergency-response team. Model parameters and operational records are synthetic unless a future source is explicitly documented and authorized.
 
 ## 2. Problem Statement
 
-During a mass-casualty incident, a large number of patients may require assistance over a short period. Ambulances, hospital staff, treatment spaces, and medical supplies are limited. Hospitals may have different capacities and service capabilities, and uneven allocation can overload some facilities while other facilities retain available capacity.
+During a mass-casualty incident, many patients may require assistance over a short period. Ambulances, hospital staff, treatment spaces, and medical supplies are limited. Hospitals may differ in service capabilities and available capacity. Uneven allocation can overload one facility while another retains available capacity.
 
-NAJDA studies how alternative patient-allocation and resource-management policies affect the performance of a simulated emergency-response network.
+NAJDA provides a controlled simulation environment for studying how alternative ambulance and hospital-allocation policies affect operational performance.
 
 ## 3. Main Research Question
 
-**How can patients be allocated among a network of hospitals to reduce response and waiting times while making effective use of available ambulances, hospital resources, and medical inventory?**
+**How do alternative dispatch and hospital-allocation policies affect response time, patient waiting time, resource utilization, and medical-inventory shortages in a simulated multi-hospital emergency network?**
 
-The project compares alternative policies under controlled simulated conditions. It does not make real-time decisions for actual patients or emergency services.
+The project compares hypothetical policies under documented assumptions. It does not make decisions for actual patients or emergency services.
 
 ## 4. Objectives
 
-1. Build a discrete-event simulation of one large-scale emergency incident.
-2. Generate synthetic patient cases using probability-based input models.
-3. Simulate ambulance availability, dispatch, travel, and return.
-4. Represent multiple fictional hospitals with configurable capacities.
-5. Model triage and emergency-treatment queues with limited resources.
-6. Compare alternative hospital-allocation strategies.
+1. Build a discrete-event model of one synthetic emergency incident.
+2. Generate patient cases with configurable probabilistic attributes and arrival times.
+3. Simulate ambulance dispatch, travel, transport, and return.
+4. Represent multiple fictional hospitals with configurable service capabilities and capacities.
+5. Model triage and emergency-treatment queues.
+6. Compare hospital-allocation policies.
 7. Model medical-supply consumption and replenishment.
-8. Collect performance metrics and analyze simulation outputs.
+8. Collect performance measures and analyze simulation outputs.
 9. Run repeated experiments under different scenarios.
-10. Verify the implementation and document model limitations.
+10. Verify the implementation and document its assumptions and limitations.
 
 ## 5. Scope and Boundaries
 
 ### Included in the initial model
 
-- One simulated incident and a generated group of synthetic patients.
+- One simulated incident and a finite generated patient population.
 - Three configurable fictional hospitals.
 - A configurable ambulance fleet.
 - Synthetic patient priority and required-service labels.
-- Ambulance dispatch, scene travel, pickup, hospital transport, and return.
-- Hospital selection using alternative allocation strategies.
+- Ambulance dispatch, travel to the scene, pickup, hospital transport, and return.
+- Hospital selection using alternative allocation policies.
 - Triage and emergency-treatment queues.
 - Configurable staff and treatment-space capacities.
 - Selected generic medical-supply items.
-- Periodic inventory review and replenishment with a configurable lead time.
+- Periodic inventory review and replenishment with configurable lead time.
 - Event logging, performance measurement, and experiment comparison.
 
 ### Excluded from the initial model
@@ -57,16 +57,16 @@ The project compares alternative policies under controlled simulated conditions.
 - Medical diagnosis or clinical decision support.
 - Real patient records or personally identifiable information.
 - Live connections to ambulance, hospital, or government systems.
-- Live GPS tracking or road-traffic prediction.
-- Detailed clinical protocols or patient-outcome prediction.
-- A complete model of every hospital department.
+- Live GPS tracking or real-time road-traffic prediction.
+- Detailed clinical protocols or prediction of clinical outcomes.
+- Full modelling of every hospital department.
 - Claims about the actual capacity or performance of any named hospital.
 
-Inter-hospital transfers and ICU pathways may be considered after the base model is implemented and tested.
+Inter-hospital transfers and ICU pathways are deferred extensions and are not required for the initial deliverable.
 
 ## 6. Initial Assumptions
 
-The values below are design assumptions, not measured facts about the Warraq incident or any real hospital.
+The following values are initial design assumptions, not measured facts about the Warraq incident or any real hospital.
 
 | Parameter | Initial assumption |
 |---|---|
@@ -77,99 +77,45 @@ The values below are design assumptions, not measured facts about the Warraq inc
 | Ambulance fleet | Configurable |
 | Staff and treatment spaces | Configurable and capacity-limited |
 | Patient priority | Simplified operational labels, not clinical triage |
-| Service times | Probability-based; distributions to be justified during input modeling |
+| Service times | Configurable probability distributions |
 | Travel times | Synthetic or assumed; no live road network |
 | Inventory | Generic medical supplies with configurable stock and lead time |
 
-Parameters will be stored centrally in configuration files or a configuration module.
+All configurable parameters should be defined centrally rather than repeated as unexplained constants throughout the code.
 
-## 7. Main Entities and Resources
+## 7. Expected Deliverables
 
-**Entities:** Incident, Patient, Ambulance, Hospital, Supply Item, Replenishment Order.
+- A working SimPy discrete-event simulation.
+- Configurable synthetic incident, patient, ambulance, and hospital models.
+- Hospital allocation and queueing logic.
+- Inventory consumption and replenishment.
+- Reproducible experiments and statistical output analysis.
+- Automated tests and documented model assumptions.
+- A Streamlit interface that displays actual simulation results.
+- A technical report and presentation suitable for academic assessment.
 
-**Resources:** Ambulances, triage staff, emergency doctors, treatment spaces, and selected inventory items.
+## 8. Success Criteria
 
-Entities are distinct from resources. A patient is an entity requesting service; a doctor or treatment space is a limited-capacity resource.
+The project is successful when:
+- A simulation run completes without runtime errors.
+- Patient cases can be generated, transported, allocated, and processed.
+- Ambulance, staff, and treatment-space capacities are enforced.
+- Waiting times and utilization are calculated from recorded event times.
+- Inventory rules and lead-time replenishment behave as configured.
+- Allocation policies can be compared using repeated runs.
+- Runs are reproducible when the same seed and configuration are used.
+- The UI displays results returned by the simulation rather than hardcoded demo values.
+- Assumptions, experiments, and limitations are documented.
 
-## 8. Main Workflow
+## 9. Limitations and Responsible Use
 
-1. Generate an incident and its synthetic patient population.
-2. Place patient cases into the ambulance-dispatch process.
-3. Assign an available ambulance according to the dispatch rule.
-4. Travel to the incident scene and pick up the patient.
-5. Select an eligible hospital using the configured allocation strategy.
-6. Transport the patient to that hospital.
-7. Join the hospital triage queue and receive the modelled service.
-8. Join the emergency-treatment queue and request the required resources.
-9. Consume the configured medical supplies and record inventory events.
-10. Record performance metrics and summarize outputs at the end of the run.
+NAJDA is an educational model that simplifies a complex emergency-response system. Synthetic inputs may not match real-world distributions, and conclusions are limited to the assumptions and scenarios tested.
 
-## 9. Allocation Strategies
-
-The initial comparison will include:
-
-- **Nearest Eligible Hospital:** the eligible hospital with the shortest assumed travel time.
-- **Least Loaded Eligible Hospital:** the eligible hospital with the lowest explicitly defined workload measure.
-- **Nearest Capable Hospital:** the closest hospital satisfying the modelled service and capacity requirements.
-
-Eligibility rules and load measures must be documented. These are academic policies, not recommendations for real emergency dispatch. If no hospital is eligible, the case is recorded as unallocated rather than silently assigned to an unsuitable facility.
-
-## 10. Performance Measures
-
-- Generated, transported, treated, and unallocated patient counts.
-- Time from incident report to hospital arrival.
-- Ambulance waiting, response, and transport times.
-- Patient waiting time at triage and treatment queues.
-- Total time in the modelled system.
-- Average and maximum queue length.
-- Ambulance, staff, and treatment-space utilization.
-- Inventory levels, replenishment orders, and shortage quantity/duration.
-
-Each measure will have a documented definition and calculation method. Outputs are simulation results, not predictions of clinical outcomes.
-
-## 11. Planned Experiments
-
-- Baseline operating conditions.
-- Mass-casualty arrival surge.
-- Reduced capacity at one hospital.
-- Limited ambulance availability.
-- Reduced starting inventory or longer replenishment lead time.
-- Comparison of hospital-allocation strategies.
-
-Multiple replications will be used when random variation materially affects results. Comparable random-number streams will be considered when comparing policies.
-
-## 12. Course Alignment
-
-| Course chapter | Planned application |
-|---|---|
-| Chapter 1 — Introduction to Modeling and Simulation | Problem definition, boundaries, conceptual model, assumptions, verification, validation |
-| Chapter 2 — Probability as Used in Simulation | Random variables, probability distributions, mean, variance, cumulative distributions |
-| Chapter 3 — Queueing in Simulation | Arrival and service processes, queue disciplines, priority queues, multiple servers, waiting time, utilization |
-| Chapter 4 — Inventory Simulation | Inventory level, periodic review, order quantity, lead time, shortages |
-| Chapter 5 — Random-Number Generation | Reproducible pseudo-random numbers and random-variate generation |
-| Chapter 6 — Input Modeling | Selection and justification of input distributions and parameters |
-| Chapter 7 — Output Analysis | Replications, summary statistics, confidence intervals where appropriate, comparison of results |
-
-A course concept will only be reported as implemented after it exists and has been tested in the code.
-
-## 13. Technology Stack
-
-- Python — implementation language.
-- SimPy — discrete-event environment, processes, events, and resources.
-- NumPy and SciPy — numerical operations and probability tools.
-- Pandas — storing and analyzing results.
-- Matplotlib and Plotly — visual analysis.
-- Streamlit — user-interface prototype.
-- Pytest — automated tests.
-
-## 14. Success Criteria
-
-The project is successful when the simulation runs without runtime errors; patients can be generated, transported, allocated, and processed; resource capacities are enforced; waiting times and utilization are calculated from recorded events; inventory rules work as configured; allocation policies can be compared; seeded runs are reproducible; and the assumptions, experiments, limitations, and results are documented.
-
-## 15. Limitations and Responsible Use
-
-NAJDA is an educational model that simplifies a complex emergency-response system. Synthetic inputs may not match real-world distributions, and conclusions are limited to the assumptions and scenarios tested. The project must not be used to direct real ambulances, allocate actual patients, evaluate named medical personnel, or make clinical decisions. Any future use of real operational data requires authorization, privacy protection, and validation by relevant experts.
+The project must not be used to dispatch real ambulances, allocate actual patients, evaluate named medical personnel, or make clinical decisions. Any future use of real operational data requires authorization, privacy protection, and validation by relevant experts.
 
 ---
-**Document status:** Initial scope definition  
+
+**Document status:** Project scope baseline  
 **Project:** NAJDA — Multi-Hospital Emergency Response Simulation
+
+For the detailed entities, resources, events, queues, state variables, and patient flow, see [SYSTEM_MODEL.md](SYSTEM_MODEL.md). For implementation tasks and progress, see [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md).
