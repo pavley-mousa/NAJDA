@@ -1,32 +1,28 @@
 # NAJDA — Emergency Hospital Network Simulation
 
-NAJDA is an academic **discrete-event simulation** project that studies how a network of hospitals may coordinate its response to a large-scale emergency incident.
+NAJDA is an academic **discrete-event simulation** project that studies how a fictional network of hospitals may coordinate its response to a large-scale emergency incident.
 
-The model is designed to explore ambulance dispatch, patient allocation, hospital queues, limited service resources, and medical-supply inventory under uncertain conditions.
+It models synthetic patient generation, ambulance dispatch and transport, hospital allocation, emergency queues, limited service resources, and medical-supply inventory.
 
-> **Academic-use notice:** NAJDA is an educational simulation, not a clinical decision-support system. Hospital names, capacities, patient records, arrivals, travel times, and service parameters used in the model are synthetic unless explicitly documented otherwise. The project does not reconstruct or evaluate the real Warraq incident or any real hospital.
+> **Academic-use notice:** NAJDA is an educational operations simulation, not a clinical decision-support system. Hospital names, capacities, patient records, arrivals, travel times, and service parameters are synthetic unless explicitly documented otherwise. The project does not reconstruct or evaluate the real Warraq incident or any real hospital.
 
-## Project status
+## Current status
 
-This repository currently contains:
-- Initial project scope and conceptual-model documentation.
-- A Streamlit UI prototype with four demonstration screens.
-- Initial environment and dependency setup.
+- Initial project scope and conceptual model are documented.
+- A SimPy simulation engine and automated test suite are present.
+- A Streamlit UI prototype contains four demonstration screens.
+- **The UI is not yet connected to the SimPy engine.** Dashboard figures and the schematic map are demonstration data, not simulation results.
+- Core code review and metric correctness improvements remain in progress.
 
-**The SimPy simulation engine is not implemented or connected to the UI yet.** Dashboard values and map coordinates in the prototype are synthetic demo data.
+See [the development roadmap](docs/DEVELOPMENT_ROADMAP.md) for task status and acceptance checks.
 
-## Planned capabilities
+## UI preview
 
-- Generate synthetic emergency incidents and patient cases.
-- Simulate ambulance dispatch and transport.
-- Compare hospital-allocation policies.
-- Model triage and emergency-department queues with limited resources.
-- Simulate medical-supply consumption and replenishment.
-- Collect performance metrics and compare repeated experiments.
+![NAJDA dashboard concept](docs/NAJDA%20Emergency%20Response%20Dashboard.png)
 
 ## Course alignment
 
-The project is planned around the seven topics in the Modeling & Simulation course:
+The project is organized around the seven Modeling & Simulation course topics:
 
 1. Introduction to Modeling and Simulation
 2. Probability as Used in Simulation
@@ -36,68 +32,93 @@ The project is planned around the seven topics in the Modeling & Simulation cour
 6. Input Modeling
 7. Output Analysis
 
-Only concepts actually implemented and tested will be reported as completed.
+See [PROJECT_SCOPE.md](docs/PROJECT_SCOPE.md) for project objectives and boundaries, and [SYSTEM_MODEL.md](docs/SYSTEM_MODEL.md) for the conceptual system model.
 
 ## Technology
 
 - Python
 - SimPy
-- NumPy / SciPy
+- NumPy and SciPy
 - Pandas
-- Matplotlib
+- Matplotlib and Plotly
 - Streamlit
-- Plotly
 - Pytest
 
 ## Repository structure
 
-\`\`\`text
+```text
 NAJDA/
 ├── docs/
 │   ├── PROJECT_SCOPE.md
-│   └── SYSTEM_MODEL.md
+│   ├── SYSTEM_MODEL.md
+│   └── DEVELOPMENT_ROADMAP.md
+├── tests/
 ├── ui/
 │   ├── ui_app.py
-│   └── requirements-ui.txt
-├── .gitignore
-├── README.md
-└── requirements.txt
-\`\`\`
+│   └── README.md
+├── config.py
+├── models.py
+├── probability.py
+├── random_generator.py
+├── input_modeling.py
+├── incident_generator.py
+├── ambulance.py
+├── allocation.py
+├── hospital.py
+├── inventory.py
+├── simulation.py
+├── metrics.py
+├── experiments.py
+├── main.py
+├── requirements.txt
+└── .gitignore
+```
 
 ## Setup
 
-Create and activate a virtual environment:
+From the repository root, create and activate a virtual environment:
 
-\`\`\`powershell
+```powershell
 py -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
-\`\`\`
+.\.venv\Scripts\Activate.ps1
+```
 
-Install dependencies:
+Install all simulation and UI dependencies:
 
-\`\`\`powershell
+```powershell
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-\`\`\`
+```
+
+## Run one simulation
+
+```powershell
+python main.py
+```
+
+Example with custom parameters:
+
+```powershell
+python main.py --seed 1 --patients 40 --ambulances 6 --strategy least_loaded
+```
+
+## Run tests
+
+```powershell
+python -m pytest -v
+```
 
 ## Run the UI prototype
 
-From the repository root:
-
-\`\`\`powershell
+```powershell
 streamlit run ui/ui_app.py
-\`\`\`
+```
 
-The dashboard is a **visual prototype only**. It is not yet connected to a SimPy model.
-
-## Documentation
-
-- [Project scope](docs/PROJECT_SCOPE.md)
-- [Conceptual system model](docs/SYSTEM_MODEL.md)
+The UI currently uses synthetic demonstration values and a schematic map. Do not interpret these as live hospital or ambulance data.
 
 ## Responsible use and limitations
 
-NAJDA must not be used to dispatch real ambulances, allocate actual patients, evaluate named hospitals or medical personnel, or make clinical decisions. The model is limited by its assumptions and synthetic input data. Any future use of real operational data would require authorization, privacy safeguards, and validation by qualified domain experts.
+NAJDA must not be used to direct real ambulances, allocate actual patients, evaluate named hospitals or medical personnel, or make clinical decisions. Model conclusions are limited to synthetic inputs and documented assumptions. Any future use of real operational data requires authorization, privacy safeguards, and validation by qualified domain experts.
 
 ## License
 
