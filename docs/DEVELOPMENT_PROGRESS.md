@@ -5,7 +5,7 @@ This is a compact milestone dashboard. The detailed task definitions and accepta
 ## Milestone checklist
 
 - [x] **Milestone 1 — Inspect existing project and structure.** Reviewed the GitHub repository, current documentation, dependency file, tests, simulation modules, and all four existing UI screens. Existing structure and UI identity are being preserved.
-- [ ] **Milestone 2 — Complete documentation and data models.** Project scope and conceptual model are present. Data-model validation has been strengthened; configuration validation and its tests are now being added. Full-suite verification is still pending.
+- [ ] **Milestone 2 — Complete documentation and data models.** Project scope and conceptual model are present. Data-model validation has been strengthened; configuration validation and its tests have been added. Full-suite verification is still pending.
 - [ ] **Milestone 3 — Probability and random-number generation.** Existing implementation is present; validation remains open.
 - [ ] **Milestone 4 — Input modeling and patient generation.** Existing implementation is present; review remains open.
 - [ ] **Milestone 5 — Ambulance simulation.** Existing implementation is present; correctness review remains open.
@@ -25,8 +25,8 @@ This is a compact milestone dashboard. The detailed task definitions and accepta
 Recent repository change:
 - models.py: added validation for incident, patient, event, identifiers, timestamps, and numeric fields.
 - tests/test_models.py: added validation coverage for the data records.
-- config.py: configuration and network validation are being added.
-- tests/test_config.py: configuration validation tests are being added.
+- config.py: configuration and network validation have been added.
+- tests/test_config.py: configuration validation tests have been added.
 
 ## Verification record
 
