@@ -160,8 +160,8 @@ class DistributionSpec:
             _require_number(self.params["mean"], "exponential mean", minimum=0.0, allow_minimum=False)
         elif normalized_kind == "uniform":
             self._require_parameters(("low", "high"))
-            if self.params["low"] > self.params["high"]:
-                raise ValueError("uniform low must not be greater than high.")
+            if self.params["low"] >= self.params["high"]:
+                raise ValueError("uniform low must be less than high.")
         elif normalized_kind == "triangular":
             self._require_parameters(("low", "mode", "high"))
             low_value = self.params["low"]
@@ -171,9 +171,14 @@ class DistributionSpec:
                 raise ValueError("triangular parameters must satisfy low <= mode <= high and low < high.")
         elif normalized_kind == "normal":
             self._require_parameters(("mean", "sd"))
-            _require_number(self.params["sd"], "normal sd", minimum=0.0)
+            _require_number(
+                self.params["sd"],
+                "normal sd",
+                minimum=0.0,
+                allow_minimum=False,
+            )
 
-            # The optional minimum clips generated normal samples at a lower bound.
+            # An optional lower bound defines a properly truncated normal model.
             if "min" in self.params:
                 _require_number(self.params["min"], "normal min")
 
