@@ -5,7 +5,7 @@ This is a compact milestone dashboard. The detailed task definitions and accepta
 ## Milestone checklist
 
 - [x] **Milestone 1 — Inspect existing project and structure.** Reviewed the GitHub repository, current documentation, dependency file, tests, simulation modules, and all four existing UI screens. Existing structure and UI identity are being preserved.
-- [ ] **Milestone 2 — Complete documentation and data models.** Project scope and conceptual model are present. Task 04.1 and Task 04.2 timestamp validation are complete; configuration validation tests are present. Cross-module model compatibility and remaining edge cases are still open.
+- [x] **Milestone 2 — Complete documentation and data models.** Project scope and conceptual model are present. Task 04.1–04.3 model validation, configuration checks, state transitions, guarded assignments, and cross-module identifier reconciliation are complete. Broader operational edge cases remain tracked in their runtime milestones.
 - [ ] **Milestone 3 — Probability and random-number generation.** Existing implementation is present; validation remains open.
 - [ ] **Milestone 4 — Input modeling and patient generation.** Existing implementation is present; review remains open.
 - [ ] **Milestone 5 — Ambulance simulation.** Existing implementation is present; correctness review remains open.
@@ -24,22 +24,24 @@ The project owner approved replacing Streamlit with React + TypeScript for the f
 
 ## Current focus
 
-**Task 04.3 — Cross-module model compatibility review**
+**Next focus: Task 05 — Probability and random-number generation (not started)**
 
 Execution order: CI → Models/Config → Probability/RNG → Input Modeling → Ambulance/Incident → Hospital Queues/Allocation → Inventory → Metrics → Experiments/Verification → FastAPI → React UI → remove transitional Streamlit → Final QA.
 
 Recent repository change:
-- models.py: validates patient event chronology and provides Patient.record_timestamp() for safe runtime event recording.
-- tests/test_models.py: covers valid journeys, out-of-order events, equal timestamps, unallocated journeys, partial histories, and runtime event recording.
-- Task 04.1 and Task 04.2 are complete; model compatibility review remains open.
-- config.py: configuration and network validation have been added.
-- tests/test_config.py: configuration validation tests have been added.
+- models.py: validates patient event chronology, explicit patient-state transitions, assignment stages, and synchronized hospital-arrival fields.
+- ambulance.py: validates ambulance trip-state transitions and patient assignment lifecycle.
+- simulation.py and hospital.py: use guarded model methods instead of direct runtime state/assignment writes.
+- tests/test_models.py, tests/test_ambulance.py, tests/test_hospital.py, and tests/test_integration.py: cover lifecycle transitions and cross-module identifier consistency.
+- Task 04.1, Task 04.2, and Task 04.3 are complete; broader runtime behavior reviews remain open in Tasks 07–10.
+- config.py and tests/test_config.py: configuration and network validation remain covered.
 
 ## Verification record
 
 - The previous local project snapshot was reported by the developer to have **28 passing tests**. This historical result predates the latest model and configuration changes.
 - GitHub Actions verification passed on commit `6c1d165a91b3a99bf9d66bcf44b06e8e666f5bae` (run #7): **96 tests passed**, dependency installation succeeded, and the CLI simulation smoke test passed.
 - The previous full-suite baseline on commit `72be6a3621e078c8a27259f262bdd0c382f4579b` (run #6) also passed.
+- Task 04.3 code commit `f17adbaea995698a112388f18c5517115470718e` passed GitHub Actions run #9: **111 tests passed in 1.39s**, dependency installation succeeded, and the command-line simulation smoke test passed.
 - Do not mark a milestone complete until the relevant tests pass and its acceptance checks in the roadmap are satisfied.
 
 ### Test directly on GitHub

@@ -12,7 +12,7 @@
 | 01 | Project scope and problem definition | Complete |
 | 02 | Conceptual system model | Complete |
 | 03 | Python environment and repository setup | Complete |
-| 04 | Data models and configuration | Core timestamp validation complete; compatibility and edge-case review ongoing |
+| 04 | Data models and configuration | Core model, configuration, and cross-module compatibility checks complete |
 | 05 | Probability and random-number generation | Implemented; validation ongoing |
 | 06 | Input modeling | Partially implemented |
 | 07 | Incident generation and ambulance dispatch | Implemented; correctness fixes required |
@@ -78,7 +78,7 @@ Acceptance checks:
 ## Task 04 — Data Models and Configuration
 
 **Course alignment:** Chapter 1  
-**Status:** Core validation complete; broader model compatibility review ongoing
+**Status:** Core model/configuration validation and cross-module compatibility checks complete
 
 Files:
 - `models.py`
@@ -91,14 +91,15 @@ Completed sub-tasks:
 - **04.2 — Patient event ordering:** validate the chronological patient process, use a runtime timestamp-recording method, record treatment completion explicitly, and support the unallocated alternative path.
 
 Remaining work:
-- Review model compatibility across all simulation modules.
-- Review identifier and status transitions for edge cases.
-- Confirm all configuration validation remains consistent with runtime assumptions.
+- Continue broader operational edge-case review in the relevant runtime workstreams (Tasks 07–10).
 
 Acceptance checks:
 - Model and configuration unit tests pass.
 - Invalid configurations and invalid patient timelines fail with clear errors.
 - Runtime event writes use the validating Patient method.
+- Patient and ambulance status changes follow explicit, tested transition maps.
+- Runtime assignments use guarded methods; patient arrival_time matches its hospital-arrival event.
+- Incident, patient, ambulance, hospital, and event-log identifiers reconcile in an integration test.
 - Unallocated patients cannot also have hospital-care events.
 - Partial patient histories remain valid when the simulation horizon ends.
 - The complete test suite and CLI smoke test pass in GitHub Actions.
