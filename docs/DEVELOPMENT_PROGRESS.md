@@ -37,7 +37,7 @@ Recent repository change:
 ## Verification record
 
 - The previous local project snapshot was reported by the developer to have **28 passing tests**. This historical result predates the latest model and configuration changes.
-- A GitHub Actions workflow has been added to run Pytest and a CLI smoke test on pushes to main, pull requests, and manual dispatch. Its first successful run is still required before marking the test gate complete.
+- GitHub Actions verification passed on commit `6cdbe9cb026b6cf51a65df70b06fde1344938b11` (run #4): dependency installation, the complete Pytest suite, and the CLI simulation smoke test all succeeded. This confirms the automated test gate is working for that commit.
 - Do not mark a milestone complete until the relevant tests pass and its acceptance checks in the roadmap are satisfied.
 
 ### Test directly on GitHub
