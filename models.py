@@ -148,6 +148,8 @@ class Patient:
         _require_non_negative_number(self.creation_time, "creation_time")
         if self.arrival_time is not None:
             _require_non_negative_number(self.arrival_time, "arrival_time")
+            if self.arrival_time < self.creation_time:
+                raise ValueError("arrival_time cannot be earlier than creation_time.")
 
         # A status must be one of the explicitly modeled patient states.
         _require_non_empty_text(self.status, "status")
@@ -166,6 +168,10 @@ class Patient:
         for event_name, event_time in self.timestamps.items():
             _require_non_empty_text(event_name, "timestamp event name")
             _require_non_negative_number(event_time, f"timestamps[{event_name!r}]")
+            if event_time < self.creation_time:
+                raise ValueError(
+                    f"timestamps[{event_name!r}] cannot be earlier than creation_time."
+                )
 
 
 @dataclass

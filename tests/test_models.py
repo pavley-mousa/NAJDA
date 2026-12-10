@@ -120,3 +120,36 @@ def test_event_record_requires_kind_and_message():
 
     with pytest.raises(ValueError, match="message"):
         EventRecord(0.0, "patient_created", "")
+
+
+
+def test_patient_arrival_time_cannot_precede_creation_time():
+    """A patient cannot arrive at a hospital before entering the simulation."""
+    with pytest.raises(ValueError, match="arrival_time cannot be earlier"):
+        make_valid_patient(creation_time=5.0, arrival_time=4.9)
+
+
+def test_patient_arrival_time_can_equal_creation_time():
+    """Equal creation and arrival times are valid for zero-delay test cases."""
+    patient = make_valid_patient(creation_time=5.0, arrival_time=5.0)
+
+    assert patient.arrival_time == patient.creation_time
+
+
+def test_patient_process_timestamp_cannot_precede_creation_time():
+    """No recorded patient process event can occur before patient creation."""
+    with pytest.raises(ValueError, match=r"timestamps\['triage_start'\].*creation_time"):
+        make_valid_patient(
+            creation_time=5.0,
+            timestamps={"created": 5.0, "triage_start": 4.9},
+        )
+
+
+def test_patient_process_timestamp_can_equal_creation_time():
+    """The first recorded event may occur at the exact creation timestamp."""
+    patient = make_valid_patient(
+        creation_time=5.0,
+        timestamps={"created": 5.0, "waiting_ambulance": 5.0},
+    )
+
+    assert patient.timestamps["created"] == 5.0
