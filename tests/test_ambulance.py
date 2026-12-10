@@ -1,3 +1,5 @@
+import pytest
+
 from ambulance import AmbulanceUnit, euclidean, travel_minutes
 from config import AmbulanceConfig, default_config
 
@@ -29,3 +31,35 @@ def test_travel_time_positive_and_scales_with_distance():
     assert near > 0
     assert far > near
     assert abs(euclidean(0, 0, 3, 4) - 5) < 1e-9
+
+
+
+def test_ambulance_rejects_skipping_trip_stages():
+    unit = AmbulanceUnit(AmbulanceConfig("AMB-01", "H1", 0.0, 0.0))
+
+    with pytest.raises(ValueError, match="Invalid ambulance status transition"):
+        unit.set_status("returning")
+
+    assert unit.status == "idle"
+
+
+def test_ambulance_patient_assignment_is_cleared_only_after_return():
+    unit = AmbulanceUnit(AmbulanceConfig("AMB-01", "H1", 0.0, 0.0))
+    unit.assign_patient("P-001")
+
+    with pytest.raises(ValueError, match="while returning"):
+        unit.clear_patient_assignment()
+
+    unit.set_status("to_scene")
+    unit.set_status("at_scene")
+    unit.set_status("returning")
+    unit.clear_patient_assignment()
+
+    assert unit.assigned_patient_id is None
+
+
+def test_ambulance_rejects_empty_patient_assignment():
+    unit = AmbulanceUnit(AmbulanceConfig("AMB-01", "H1", 0.0, 0.0))
+
+    with pytest.raises(ValueError, match="patient_id"):
+        unit.assign_patient("   ")

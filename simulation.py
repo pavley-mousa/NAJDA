@@ -136,8 +136,8 @@ def _release_patients(world: SimulationWorld, patients: list[Patient]):
         if delay > 0:
             yield world.env.timeout(delay)
         last = patient.creation_time
-        patient.status = "waiting_ambulance"
         patient.record_timestamp("waiting_ambulance", world.env.now)
+        patient.set_status("waiting_ambulance")
         yield world.waiting_patients.put(
             simpy.PriorityItem(PRIORITY_RANK[patient.priority], patient)
         )
@@ -157,10 +157,10 @@ def _trip(world: SimulationWorld, ambulance: AmbulanceUnit, patient: Patient):
     start_busy = env.now
     incident = world.config
 
-    patient.assigned_ambulance = ambulance.ambulance_id
-    patient.status = "ambulance_assigned"
+    ambulance.assign_patient(patient.patient_id)
+    patient.assign_ambulance(ambulance.ambulance_id)
+    patient.set_status("ambulance_assigned")
     ambulance.set_status("to_scene")
-    ambulance.assigned_patient_id = patient.patient_id
     world.log(
         "dispatch",
         f"{ambulance.ambulance_id} dispatched to {patient.patient_id}",
@@ -174,8 +174,8 @@ def _trip(world: SimulationWorld, ambulance: AmbulanceUnit, patient: Patient):
     ambulance.set_status("at_scene")
     patient.record_timestamp("ambulance_at_scene", env.now)
     yield env.timeout(world.config.pickup_minutes)
-    patient.status = "picked_up"
     patient.record_timestamp("picked_up", env.now)
+    patient.set_status("picked_up")
 
     def travel_to(hospital) -> float:
         return travel_minutes(
@@ -191,9 +191,8 @@ def _trip(world: SimulationWorld, ambulance: AmbulanceUnit, patient: Patient):
         world.config.allocation_strategy, patient, world.hospitals, travel_to
     )
     if decision.hospital_id is None:
-        patient.status = "unallocated"
-        patient.unallocated_reason = decision.reason
         patient.record_timestamp("unallocated", env.now)
+        patient.mark_unallocated(decision.reason)
         world.log(
             "unallocated",
             f"{patient.patient_id} unallocated ({decision.reason})",
@@ -208,14 +207,13 @@ def _trip(world: SimulationWorld, ambulance: AmbulanceUnit, patient: Patient):
         return
 
     hospital = world.hospitals[decision.hospital_id]
-    patient.assigned_hospital = hospital.hospital_id()
+    patient.assign_hospital(hospital.hospital_id())
     ambulance.set_status("to_hospital")
-    patient.status = "in_transit"
+    patient.set_status("in_transit")
     to_hosp = world.travel(ambulance.x, ambulance.y, hospital.config.x, hospital.config.y)
     yield env.timeout(to_hosp)
     ambulance.x, ambulance.y = hospital.config.x, hospital.config.y
-    patient.arrival_time = env.now
-    patient.record_timestamp("hospital_arrival", env.now)
+    patient.record_hospital_arrival(env.now)
     world.log(
         "hospital_arrival",
         f"{patient.patient_id} arrived at {hospital.hospital_id()}",
@@ -238,8 +236,8 @@ def _home(world: SimulationWorld, ambulance: AmbulanceUnit):
 
 def _park(world: SimulationWorld, ambulance: AmbulanceUnit, home, start_busy: float) -> None:
     ambulance.x, ambulance.y = home.config.x, home.config.y
+    ambulance.clear_patient_assignment()
     ambulance.set_status("idle")
-    ambulance.assigned_patient_id = None
     ambulance.available_time = world.env.now
     ambulance.trips += 1
     ambulance.busy_time += world.env.now - start_busy

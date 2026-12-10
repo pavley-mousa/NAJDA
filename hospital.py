@@ -92,13 +92,13 @@ class SimulatedHospital:
         rank = PRIORITY_RANK[patient.priority]
         service_rng = self.rng.stream("service")
 
-        patient.status = "at_hospital"
+        patient.set_status("at_hospital")
         patient.record_timestamp("hospital_arrival", self.env.now)
         self._accumulate_busy()
 
         with self.triage.request(priority=rank) as req:
-            patient.status = "triage"
             patient.record_timestamp("triage_wait_start", self.env.now)
+            patient.set_status("triage")
             yield req
             self._accumulate_busy()
             patient.record_timestamp("triage_start", self.env.now)
@@ -110,8 +110,8 @@ class SimulatedHospital:
         with self.spaces.request() as space_req:
             yield space_req
             with self.doctors.request(priority=rank) as doc_req:
-                patient.status = "treatment"
                 patient.record_timestamp("treatment_wait_start", self.env.now)
+                patient.set_status("treatment")
                 yield doc_req
                 self._accumulate_busy()
                 patient.record_timestamp("treatment_start", self.env.now)
@@ -120,7 +120,7 @@ class SimulatedHospital:
                 yield self.env.timeout(max(treat_time, 0.1))
                 patient.record_timestamp("treatment_end", self.env.now)
                 patient.record_timestamp("completed", self.env.now)
-                patient.status = "completed"
+                patient.set_status("completed")
                 self.completed_patients.append(patient)
                 self._accumulate_busy()
                 self.event_log.append(

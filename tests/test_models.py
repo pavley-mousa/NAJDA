@@ -2,7 +2,15 @@
 
 import pytest
 
-from models import EventRecord, Incident, Patient
+from models import (
+    AMBULANCE_STATUS_TRANSITIONS,
+    PATIENT_STATUS_TRANSITIONS,
+    VALID_AMBULANCE_STATUS,
+    VALID_PATIENT_STATUS,
+    EventRecord,
+    Incident,
+    Patient,
+)
 
 
 def make_valid_patient(**overrides):
@@ -290,3 +298,154 @@ def test_patient_accepts_partial_history_at_simulation_horizon():
     patient = make_valid_patient(timestamps={"created": 0.0, "waiting_ambulance": 1.0})
 
     assert "hospital_arrival" not in patient.timestamps
+
+
+
+def test_state_transition_maps_cover_every_valid_state():
+    assert set(PATIENT_STATUS_TRANSITIONS) == VALID_PATIENT_STATUS
+    assert set(AMBULANCE_STATUS_TRANSITIONS) == VALID_AMBULANCE_STATUS
+    assert all(
+        next_states <= VALID_PATIENT_STATUS
+        for next_states in PATIENT_STATUS_TRANSITIONS.values()
+    )
+    assert all(
+        next_states <= VALID_AMBULANCE_STATUS
+        for next_states in AMBULANCE_STATUS_TRANSITIONS.values()
+    )
+
+
+def test_patient_status_transition_rejects_skipping_process_stages():
+    patient = make_valid_patient()
+
+    with pytest.raises(ValueError, match="Invalid patient status transition"):
+        patient.set_status("picked_up")
+
+    assert patient.status == "created"
+
+
+def test_patient_status_transition_allows_the_complete_allocated_path():
+    patient = make_valid_patient()
+    patient.record_timestamp("waiting_ambulance", 0.0)
+    patient.set_status("waiting_ambulance")
+    patient.assign_ambulance("AMB-01")
+    patient.set_status("ambulance_assigned")
+    patient.record_timestamp("picked_up", 1.0)
+    patient.set_status("picked_up")
+    patient.assign_hospital("H1")
+    patient.set_status("in_transit")
+    patient.record_hospital_arrival(5.0)
+    patient.set_status("at_hospital")
+    patient.record_timestamp("triage_wait_start", 5.0)
+    patient.set_status("triage")
+    patient.record_timestamp("treatment_wait_start", 6.0)
+    patient.set_status("treatment")
+    patient.record_timestamp("treatment_end", 7.0)
+    patient.record_timestamp("completed", 7.0)
+    patient.set_status("completed")
+
+    assert patient.status == "completed"
+    assert patient.assigned_ambulance == "AMB-01"
+    assert patient.assigned_hospital == "H1"
+    assert patient.arrival_time == 5.0
+    assert patient.timestamps["hospital_arrival"] == 5.0
+
+
+def test_patient_status_transition_allows_unallocated_terminal_path():
+    patient = make_valid_patient()
+    patient.record_timestamp("waiting_ambulance", 0.0)
+    patient.set_status("waiting_ambulance")
+    patient.assign_ambulance("AMB-01")
+    patient.set_status("ambulance_assigned")
+    patient.record_timestamp("picked_up", 2.0)
+    patient.set_status("picked_up")
+    patient.record_timestamp("unallocated", 3.0)
+    patient.mark_unallocated("no_eligible_hospital")
+
+    assert patient.status == "unallocated"
+    assert patient.unallocated_reason == "no_eligible_hospital"
+
+
+def test_patient_terminal_status_cannot_transition_again():
+    patient = make_valid_patient(status="completed")
+
+    with pytest.raises(ValueError, match="Invalid patient status transition"):
+        patient.set_status("waiting_ambulance")
+
+
+def test_patient_assignment_requires_the_correct_process_stage():
+    patient = make_valid_patient()
+
+    with pytest.raises(ValueError, match="waiting patient"):
+        patient.assign_ambulance("AMB-01")
+
+    patient.record_timestamp("waiting_ambulance", 0.0)
+    patient.set_status("waiting_ambulance")
+    with pytest.raises(ValueError, match="non-empty"):
+        patient.assign_ambulance("   ")
+
+    patient.assign_ambulance("AMB-01")
+    with pytest.raises(ValueError, match="more than one ambulance"):
+        patient.assign_ambulance("AMB-02")
+
+
+def test_patient_hospital_assignment_requires_pickup_and_ambulance():
+    patient = make_valid_patient(status="picked_up")
+
+    with pytest.raises(ValueError, match="before an ambulance"):
+        patient.assign_hospital("H1")
+
+    patient = make_valid_patient()
+    patient.record_timestamp("waiting_ambulance", 0.0)
+    patient.set_status("waiting_ambulance")
+    patient.assign_ambulance("AMB-01")
+    patient.set_status("ambulance_assigned")
+    patient.record_timestamp("picked_up", 1.0)
+    patient.set_status("picked_up")
+    patient.assign_hospital("H1")
+
+    with pytest.raises(ValueError, match="more than one hospital"):
+        patient.assign_hospital("H2")
+
+
+def test_patient_hospital_arrival_requires_transit_and_keeps_fields_in_sync():
+    patient = make_valid_patient(status="at_hospital", assigned_hospital="H1")
+
+    with pytest.raises(ValueError, match="while in transit"):
+        patient.record_hospital_arrival(4.0)
+
+    patient = make_valid_patient(
+        status="in_transit",
+        assigned_hospital="H1",
+        assigned_ambulance="AMB-01",
+        timestamps={"picked_up": 2.0},
+    )
+    patient.record_hospital_arrival(4.0)
+
+    assert patient.arrival_time == 4.0
+    assert patient.timestamps["hospital_arrival"] == 4.0
+
+    with pytest.raises(ValueError, match="different time"):
+        patient.record_hospital_arrival(5.0)
+
+
+def test_patient_rejects_mismatched_arrival_field_and_event_timestamp():
+    with pytest.raises(ValueError, match="must match"):
+        make_valid_patient(
+            arrival_time=4.0,
+            timestamps={"hospital_arrival": 5.0},
+        )
+
+
+
+def test_patient_cannot_enter_completion_state_without_completion_events():
+    patient = make_valid_patient(status="treatment")
+
+    with pytest.raises(ValueError, match="treatment-end and completion timestamps"):
+        patient.set_status("completed")
+
+
+def test_patient_unallocated_state_requires_reason_and_event_timestamp():
+    patient = make_valid_patient(status="picked_up", assigned_ambulance="AMB-01")
+
+    with pytest.raises(ValueError, match="must have an unallocated timestamp"):
+        patient.mark_unallocated("no_eligible_hospital")

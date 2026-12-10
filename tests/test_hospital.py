@@ -23,7 +23,7 @@ def _tiny_hospital(env, doctors=2, spaces=2, triage=1):
 
 
 def _patient(pid, priority, t=0.0):
-    return Patient(pid, "INC", priority, "general", t)
+    return Patient(pid, "INC", priority, "general", t, status="at_hospital")
 
 
 def test_priority_queue_critical_before_normal():
