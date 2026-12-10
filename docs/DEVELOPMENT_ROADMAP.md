@@ -23,7 +23,7 @@
 | 12 | UI integration with the simulation engine | UI prototype only; integration pending |
 | 13 | Final documentation, report, and presentation | Pending |
 
-The previous local test baseline reported by the developer was **28 tests passed**. That historical result has not been re-run against the latest data-model and configuration changes, so it is not treated as current verification.
+The previous local test baseline reported by the developer was **28 tests passed**. That historical result is not treated as current verification. The GitHub Actions workflow is now the repeatable test gate for new commits.
 
 ---
 
@@ -310,3 +310,53 @@ Acceptance checks:
 - This roadmap defines what to implement next and how completion is checked.
 - DEVELOPMENT_PROGRESS.md is only a compact milestone dashboard and does not duplicate detailed task acceptance checks.
 - Inter-hospital transfers, ICU pathways, live maps, real data connections, and medical decision support are not part of the initial deliverable. Add them only if the base model is correct and the course requirements are already met.
+---
+
+## Prioritized implementation order
+
+This is the execution order based on technical dependencies. Keep the task IDs below stable; use this sequence to decide what to work on next.
+
+| Order | Existing task | Workstream | Dependency / gate |
+|---:|---|---|---|
+| 0 | CI setup | GitHub Actions test automation | Must exist before further code changes |
+| 1 | 04 | Data models and configuration | All model/configuration tests pass |
+| 2 | 05 | Probability and random-number generation | Distribution and reproducibility tests pass |
+| 3 | 06 | Input modeling | Input summaries and goodness-of-fit tests pass |
+| 4 | 07 | Incident generation and ambulance dispatch | Priority, timing, and fleet-capacity tests pass |
+| 5 | 08 | Hospital queues and allocation | Resource-capacity, waiting-time, and allocation tests pass |
+| 6 | 09 | Inventory and replenishment | Random demand, lead time, stock, and order reconciliation tests pass |
+| 7 | 10 | Metrics and output analysis | Hand-calculated KPI tests pass |
+| 8 | 11 | Experiments, verification, and validation | Replications preserve settings and verification cases pass |
+| 9 | 12A | FastAPI service and API contract | Engine and result formats are stable |
+| 10 | 12B | React + TypeScript design system and four screens | API contract is documented; use clearly marked fixtures during visual work |
+| 11 | 12C | Connect React screens to real simulation results | API integration tests and UI smoke tests pass |
+| 12 | 13 | Final documentation and academic delivery | Clean setup, all tests, and end-to-end demo pass |
+
+### Work rules and completion gates
+
+1. Work on one focused task at a time. A task is not complete because its code exists; it is complete only when its acceptance checks and relevant tests pass.
+2. Keep changes small and reviewable. Use descriptive variable names and comments that explain meaningful logic, not comments that merely repeat the code.
+3. Do not create a second simulation engine in JavaScript. Python/SimPy remains the single source of simulation truth; the web application consumes API results.
+4. Keep the current Streamlit prototype runnable while the React application is developed. The original project brief lists a Streamlit dashboard, so do not remove it or claim React replaces the academic deliverable until that requirement has been explicitly accepted.
+5. Never present mock values as simulation results. Any fixtures used during UI styling must be visibly labelled as demo data and replaced by API-backed results before integration is complete.
+6. Do not add a database, authentication, microservices, live GPS, real traffic, or inter-hospital transfers unless a documented project requirement justifies the added complexity.
+7. Update this roadmap and the compact progress dashboard after each accepted task. Do not create additional competing task lists.
+
+### GitHub-based test gate
+
+The workflow `.github/workflows/python-tests.yml` runs on pushes to `main`, pull requests targeting `main`, and manual runs from the Actions tab.
+
+The workflow currently checks:
+- Dependency installation from `requirements.txt`.
+- The complete Pytest suite using Python 3.11.
+- A command-line simulation smoke test using a small synthetic scenario.
+
+A green workflow is required before a code task is accepted. A green result only proves that the configured automated checks passed; it does not replace model verification, validation, or visual review.
+
+To run it manually:
+1. Open the repository's **Actions** tab.
+2. Select **Python Tests**.
+3. Select **Run workflow**, choose `main`, then start the run.
+4. Open the latest run and inspect the **Python 3.11 / pytest** job and its logs.
+
+For a code change, verify that the successful run's commit SHA matches the commit you intend to accept.

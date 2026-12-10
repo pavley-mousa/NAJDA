@@ -1,5 +1,7 @@
 # NAJDA — Emergency Hospital Network Simulation
 
+[![Python Tests](https://github.com/pavley-mousa/NAJDA/actions/workflows/python-tests.yml/badge.svg?branch=main)](https://github.com/pavley-mousa/NAJDA/actions/workflows/python-tests.yml)
+
 NAJDA is an academic **discrete-event simulation** project that studies how a fictional network of hospitals may coordinate its response to a large-scale emergency incident.
 
 It models synthetic patient generation, ambulance dispatch and transport, hospital allocation, emergency queues, limited service resources, and medical-supply inventory.
@@ -103,7 +105,18 @@ Example with custom parameters:
 python main.py --seed 1 --patients 40 --ambulances 6 --strategy least_loaded
 ~~~
 
-## Run tests
+## Run tests on GitHub
+
+GitHub Actions runs the full Pytest suite and a small command-line simulation smoke test automatically when code is pushed to `main` or a pull request targets `main`.
+
+1. Open the repository's **Actions** tab.
+2. Select **Python Tests**.
+3. Open the latest run and inspect the **Python 3.11 / pytest** job. Expand a failed step to see its error and test output.
+4. To start a run manually, select **Run workflow**, choose `main`, and start the workflow.
+
+A green check means the configured automated checks passed for that commit. It does not replace model validation or visual review.
+
+## Run tests locally
 
 ~~~powershell
 python -m pytest -v
