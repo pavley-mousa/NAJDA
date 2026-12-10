@@ -237,7 +237,7 @@ def test_categorical_chi_square_rejects_small_expected_frequencies():
     with pytest.raises(ValueError, match="expected frequencies"):
         categorical_gof_pvalue(
             samples,
-            {"common": 0.90, "rare_a": 0.05, "rare_b": 0.05},
+            {"common": 0.92, "rare_a": 0.04, "rare_b": 0.04},
         )
 
 
