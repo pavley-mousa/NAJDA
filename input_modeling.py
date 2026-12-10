@@ -241,6 +241,16 @@ def describe_fixed_inputs(config: SimulationConfig) -> list[InputAssumption]:
             ),
         ),
         InputAssumption(
+            name="Hospital allocation policy",
+            distribution="Configured decision rule",
+            parameters={"allocation_strategy": config.allocation_strategy},
+            rationale=(
+                "Selects the policy used to compare eligible hospital destinations. "
+                "The policy is a scenario choice, not a random variable."
+            ),
+            parameter_source="config.py: SimulationConfig.allocation_strategy",
+        ),
+        InputAssumption(
             name="Hospital network and service capacities",
             distribution="Configured finite resources",
             parameters={"hospitals": hospital_details},
