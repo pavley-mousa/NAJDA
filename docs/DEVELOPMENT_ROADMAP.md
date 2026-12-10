@@ -12,7 +12,7 @@
 | 01 | Project scope and problem definition | Complete |
 | 02 | Conceptual system model | Complete |
 | 03 | Python environment and repository setup | Complete |
-| 04 | Data models and configuration | Implemented; validation review and full-suite verification ongoing |
+| 04 | Data models and configuration | Core timestamp validation complete; compatibility and edge-case review ongoing |
 | 05 | Probability and random-number generation | Implemented; validation ongoing |
 | 06 | Input modeling | Partially implemented |
 | 07 | Incident generation and ambulance dispatch | Implemented; correctness fixes required |
@@ -78,26 +78,31 @@ Acceptance checks:
 ## Task 04 — Data Models and Configuration
 
 **Course alignment:** Chapter 1  
-**Status:** Implemented; validation review and full-suite verification ongoing
+**Status:** Core validation complete; broader model compatibility review ongoing
 
 Files:
-- models.py
-- config.py
-- tests/test_models.py
-- tests/test_config.py
+- `models.py`
+- `config.py`
+- `tests/test_models.py`
+- `tests/test_config.py`
 
-Work:
-- Represent Incident, Patient, Ambulance, Hospital, and event records.
-- Keep capacities, distributions, fleet size, and experiment parameters configurable.
-- Validate invalid IDs, priorities, service labels, and parameter ranges.
-- Validate probability maps and distribution parameters before simulation setup.
-- Ensure ambulance base hospitals and network identifiers are consistent.
+Completed sub-tasks:
+- **04.1 — Patient timestamp lower bounds:** reject arrival or recorded patient timestamps earlier than patient creation.
+- **04.2 — Patient event ordering:** validate the chronological patient process, use a runtime timestamp-recording method, record treatment completion explicitly, and support the unallocated alternative path.
+
+Remaining work:
+- Review model compatibility across all simulation modules.
+- Review identifier and status transitions for edge cases.
+- Confirm all configuration validation remains consistent with runtime assumptions.
 
 Acceptance checks:
 - Model and configuration unit tests pass.
-- Invalid configurations fail with clear errors.
+- Invalid configurations and invalid patient timelines fail with clear errors.
+- Runtime event writes use the validating Patient method.
+- Unallocated patients cannot also have hospital-care events.
+- Partial patient histories remain valid when the simulation horizon ends.
+- The complete test suite and CLI smoke test pass in GitHub Actions.
 - No simulation parameters are duplicated as unexplained constants across modules.
-- The complete test suite passes after the changes.
 
 ## Task 05 — Probability and Random-Number Generation
 
