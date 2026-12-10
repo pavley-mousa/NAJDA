@@ -117,6 +117,8 @@ def test_probability_map_rejects_unknown_category():
         {"kind": "unknown", "params": {}},
         {"kind": "exponential", "params": {"mean": 0}},
         {"kind": "uniform", "params": {"low": 5, "high": 1}},
+        {"kind": "uniform", "params": {"low": 2, "high": 2}},
+        {"kind": "normal", "params": {"mean": 0, "sd": 0}},
         {"kind": "triangular", "params": {"low": 1, "mode": 5, "high": 4}},
         {"kind": "normal", "params": {"mean": 0, "sd": -1}},
         {"kind": "exponential", "params": {}},
