@@ -153,7 +153,7 @@ def config_input_notes(config: SimulationConfig) -> list[str]:
     """Return readable documentation for all configured synthetic inputs."""
     notes = [
         "All NAJDA input values are synthetic modeller assumptions.",
-        "No listed parameter is fitted to real hospital, ambulance, or patient data.",
+        "These parameters are not fitted to real hospital, ambulance, or patient data.",
         "The parameter source for each input is the corresponding SimulationConfig field in config.py.",
     ]
 
@@ -216,8 +216,8 @@ def summarise_generated_variates(
         sample_sd=sample_sd,
         assumed_mean=assumed_mean,
         note=(
-            "Descriptive summary of synthetic generated inputs; these values "
-            "are not measured real-world operational data."
+            "Descriptive summary of synthetic generated inputs; these are "
+            "not measured real-world data or operational observations."
         ),
     )
 
