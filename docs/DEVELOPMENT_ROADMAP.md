@@ -13,7 +13,7 @@
 | 02 | Conceptual system model | Complete |
 | 03 | Python environment and repository setup | Complete |
 | 04 | Data models and configuration | Core model, configuration, and cross-module compatibility checks complete |
-| 05 | Probability and random-number generation | Implemented; validation ongoing |
+| 05 | Probability and random-number generation | Complete |
 | 06 | Input modeling | Partially implemented |
 | 07 | Incident generation and ambulance dispatch | Implemented; correctness fixes required |
 | 08 | Hospital queues and allocation | Implemented; correctness fixes required |
@@ -108,23 +108,31 @@ Acceptance checks:
 ## Task 05 — Probability and Random-Number Generation
 
 **Course alignment:** Chapters 2 and 5  
-**Status:** Implemented; validation ongoing
+**Status:** Complete
 
 Files:
-- probability.py
-- random_generator.py
+- `config.py`
+- `probability.py`
+- `random_generator.py`
+- `tests/test_config.py`
+- `tests/test_probability.py`
+- `tests/test_random_generator.py`
 
-Work:
-- Validate PMFs.
-- Generate categorical and continuous random variates.
-- Support documented distributions used by the model.
-- Calculate sample mean, variance, and standard deviation.
-- Keep named random streams reproducible from a seed.
+Implemented:
+- Validate categorical PMFs, including non-empty labels, finite numeric probabilities, bounds from 0 to 1, and a total probability of 1.
+- Generate categorical samples and random variates for Bernoulli, Binomial, Poisson, Geometric, Uniform, Exponential, Normal, and Triangular distributions. Deterministic inputs are supported as well.
+- Treat a Normal distribution without a lower bound as a standard untruncated normal, including its negative support. An explicit `min` parameter defines a lower-truncated normal distribution.
+- Provide distribution PMF for discrete distributions, PDF for continuous distributions, and CDF for all supported distributions.
+- Calculate sample mean, variance, and standard deviation, plus theoretical mean and variance for supported distributions.
+- Derive named random streams from the experiment seed and stable stream names so one stream is reproducible and unaffected by the creation or use order of other streams.
 
 Acceptance checks:
-- Same seed and same call sequence reproduce the same values.
-- Distribution parameter validation is tested.
-- Generated samples are checked against theoretical properties with appropriate tolerances.
+- The same seed, stream name, and call sequence reproduce identical values.
+- Creating or drawing from another named stream does not change an existing stream's sequence.
+- Valid boundary parameters and invalid distribution parameters are covered by tests.
+- PMF, PDF, and CDF functions are checked against known probability values.
+- Generated discrete and continuous samples are checked against theoretical means and variances with fixed seeds and documented tolerances.
+- The full Pytest suite and command-line simulation smoke test pass in GitHub Actions. Latest accepted verification: run #24, commit `0880e06f738b12aba4d936bac5a226f142487a3e`, **200 tests passed**.
 
 ## Task 06 — Input Modeling
 
