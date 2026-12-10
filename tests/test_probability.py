@@ -301,6 +301,49 @@ def test_probability_functions_reject_invalid_evaluation_values(invalid_value):
         cdf(spec, invalid_value)
 
 
+@pytest.mark.parametrize(
+    "kind,params,seed,variance_tolerance",
+    [
+        ("bernoulli", {"p": 0.3}, 610, 0.015),
+        ("binomial", {"n": 8, "p": 0.3}, 611, 0.08),
+        ("poisson", {"lam": 4.0}, 612, 0.18),
+        ("geometric", {"p": 0.25}, 613, 0.90),
+    ],
+)
+def test_discrete_sample_variance_matches_theoretical_variance(
+    kind, params, seed, variance_tolerance
+):
+    rng = RandomStreams(seed=seed).stream(f"discrete_variance_{kind}")
+    spec = DistributionSpec(kind, params)
+
+    samples = [sample_distribution(rng, spec) for _ in range(30_000)]
+
+    assert variance(samples, ddof=0) == pytest.approx(
+        theoretical_variance(spec), abs=variance_tolerance
+    )
+
+
+def test_sample_variance_uses_requested_degrees_of_freedom():
+    observations = [1.0, 2.0, 3.0]
+
+    assert variance(observations, ddof=0) == pytest.approx(2.0 / 3.0)
+    assert variance(observations, ddof=1) == pytest.approx(1.0)
+    assert standard_deviation(observations, ddof=1) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("observations,ddof", [([], 0), ([3.0], 1)])
+def test_sample_variance_rejects_insufficient_observations(observations, ddof):
+    with pytest.raises(ValueError, match="Not enough observations"):
+        variance(observations, ddof=ddof)
+
+
+def test_truncated_normal_pdf_and_cdf_match_lower_truncation():
+    spec = DistributionSpec("normal", {"mean": 0.0, "sd": 1.0, "min": 0.0})
+
+    assert pdf(spec, 0.0) == pytest.approx(sqrt(2.0 / pi))
+    assert cdf(spec, 0.0) == pytest.approx(0.0)
+
+
 def test_sample_mean_near_exponential_mean():
     rng = RandomStreams(99).stream("arrivals")
     spec = DistributionSpec("exponential", {"mean": 4.0})
