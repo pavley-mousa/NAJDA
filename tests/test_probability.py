@@ -149,6 +149,136 @@ def test_discrete_sample_mean_matches_theoretical_mean(
     assert abs(expected_value(samples) - theoretical_mean) < tolerance
 
 
+from math import erf, exp, pi, sqrt
+
+from probability import (
+    cdf,
+    pdf,
+    pmf,
+    theoretical_mean,
+    theoretical_variance,
+)
+
+
+@pytest.mark.parametrize(
+    "spec,expected_mean,expected_variance",
+    [
+        (DistributionSpec("deterministic", {"value": 4.0}), 4.0, 0.0),
+        (DistributionSpec("bernoulli", {"p": 0.3}), 0.3, 0.21),
+        (DistributionSpec("binomial", {"n": 8, "p": 0.25}), 2.0, 1.5),
+        (DistributionSpec("poisson", {"lam": 4.0}), 4.0, 4.0),
+        (DistributionSpec("geometric", {"p": 0.25}), 4.0, 12.0),
+        (DistributionSpec("uniform", {"low": 2.0, "high": 8.0}), 5.0, 3.0),
+        (DistributionSpec("exponential", {"mean": 3.0}), 3.0, 9.0),
+        (DistributionSpec("triangular", {"low": 0.0, "mode": 3.0, "high": 6.0}), 3.0, 1.5),
+        (DistributionSpec("normal", {"mean": 5.0, "sd": 2.0}), 5.0, 4.0),
+    ],
+)
+def test_theoretical_mean_and_variance(spec, expected_mean, expected_variance):
+    assert theoretical_mean(spec) == pytest.approx(expected_mean)
+    assert theoretical_variance(spec) == pytest.approx(expected_variance)
+
+
+def test_discrete_pmf_and_cdf_values():
+    assert pmf(DistributionSpec("bernoulli", {"p": 0.3}), 1) == pytest.approx(0.3)
+    assert cdf(DistributionSpec("bernoulli", {"p": 0.3}), 0) == pytest.approx(0.7)
+
+    assert pmf(DistributionSpec("binomial", {"n": 4, "p": 0.5}), 2) == pytest.approx(0.375)
+
+    assert pmf(DistributionSpec("poisson", {"lam": 2.0}), 3) == pytest.approx(
+        (2.0**3) * exp(-2.0) / 6.0
+    )
+    assert cdf(DistributionSpec("poisson", {"lam": 2.0}), 0) == pytest.approx(exp(-2.0))
+
+    assert pmf(DistributionSpec("geometric", {"p": 0.25}), 2) == pytest.approx(0.1875)
+    assert cdf(DistributionSpec("geometric", {"p": 0.25}), 2) == pytest.approx(0.4375)
+
+    deterministic = DistributionSpec("deterministic", {"value": 3.0})
+    assert pmf(deterministic, 3) == 1.0
+    assert cdf(deterministic, 2.99) == 0.0
+    assert cdf(deterministic, 3.0) == 1.0
+
+
+def test_continuous_pdf_and_cdf_values():
+    uniform = DistributionSpec("uniform", {"low": 0.0, "high": 2.0})
+    assert pdf(uniform, 1.0) == pytest.approx(0.5)
+    assert cdf(uniform, 1.0) == pytest.approx(0.5)
+
+    exponential = DistributionSpec("exponential", {"mean": 2.0})
+    assert pdf(exponential, 2.0) == pytest.approx(exp(-1.0) / 2.0)
+    assert cdf(exponential, 2.0) == pytest.approx(1.0 - exp(-1.0))
+
+    triangular = DistributionSpec("triangular", {"low": 0.0, "mode": 1.0, "high": 2.0})
+    assert pdf(triangular, 1.0) == pytest.approx(1.0)
+    assert cdf(triangular, 1.0) == pytest.approx(0.5)
+
+    normal = DistributionSpec("normal", {"mean": 0.0, "sd": 1.0})
+    assert pdf(normal, 0.0) == pytest.approx(1.0 / sqrt(2.0 * pi))
+    assert cdf(normal, 0.0) == pytest.approx(0.5)
+
+
+def test_standard_normal_sampling_can_generate_negative_values():
+    rng = RandomStreams(seed=314).stream("standard_normal")
+    spec = DistributionSpec("normal", {"mean": 0.0, "sd": 1.0})
+
+    samples = [sample_distribution(rng, spec) for _ in range(1000)]
+
+    assert any(value < 0.0 for value in samples)
+    assert any(value > 0.0 for value in samples)
+
+
+def test_lower_truncated_normal_respects_bound_and_uses_adjusted_moments():
+    rng = RandomStreams(seed=2718).stream("truncated_normal")
+    spec = DistributionSpec("normal", {"mean": 0.0, "sd": 1.0, "min": 0.0})
+
+    samples = [sample_distribution(rng, spec) for _ in range(20_000)]
+
+    assert min(samples) >= 0.0
+    assert expected_value(samples) == pytest.approx(theoretical_mean(spec), abs=0.03)
+    assert variance(samples, ddof=0) == pytest.approx(
+        theoretical_variance(spec), abs=0.03
+    )
+    assert theoretical_mean(spec) == pytest.approx(sqrt(2.0 / pi), abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        DistributionSpec("bernoulli", {"p": 0.5}),
+        DistributionSpec("binomial", {"n": 4, "p": 0.5}),
+        DistributionSpec("poisson", {"lam": 2.0}),
+        DistributionSpec("geometric", {"p": 0.25}),
+        DistributionSpec("deterministic", {"value": 2.0}),
+    ],
+)
+def test_pdf_rejects_discrete_distributions(spec):
+    with pytest.raises(ValueError, match="PDF"):
+        pdf(spec, 1.0)
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        DistributionSpec("uniform", {"low": 0.0, "high": 1.0}),
+        DistributionSpec("exponential", {"mean": 2.0}),
+        DistributionSpec("triangular", {"low": 0.0, "mode": 0.5, "high": 1.0}),
+        DistributionSpec("normal", {"mean": 0.0, "sd": 1.0}),
+    ],
+)
+def test_pmf_rejects_continuous_distributions(spec):
+    with pytest.raises(ValueError, match="PMF"):
+        pmf(spec, 0.5)
+
+
+@pytest.mark.parametrize("invalid_value", [float("nan"), float("inf"), -float("inf"), True, "1"])
+def test_probability_functions_reject_invalid_evaluation_values(invalid_value):
+    spec = DistributionSpec("normal", {"mean": 0.0, "sd": 1.0})
+    with pytest.raises(ValueError, match="finite number"):
+        pdf(spec, invalid_value)
+    with pytest.raises(ValueError, match="finite number"):
+        cdf(spec, invalid_value)
+
+
 def test_sample_mean_near_exponential_mean():
     rng = RandomStreams(99).stream("arrivals")
     spec = DistributionSpec("exponential", {"mean": 4.0})
