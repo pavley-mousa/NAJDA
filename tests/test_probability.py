@@ -1,14 +1,22 @@
+from math import exp, pi, sqrt
+
+import pytest
+
 from config import DistributionSpec
 from probability import (
+    cdf,
     expected_value,
+    pdf,
+    pmf,
     sample_categorical,
     sample_distribution,
     standard_deviation,
+    theoretical_mean,
+    theoretical_variance,
     validate_pmf,
     variance,
 )
 from random_generator import RandomStreams
-import pytest
 
 
 def test_pmf_must_sum_to_one():
@@ -147,17 +155,6 @@ def test_discrete_sample_mean_matches_theoretical_mean(
     samples = [sample_distribution(rng, spec) for _ in range(10_000)]
 
     assert abs(expected_value(samples) - theoretical_mean) < tolerance
-
-
-from math import erf, exp, pi, sqrt
-
-from probability import (
-    cdf,
-    pdf,
-    pmf,
-    theoretical_mean,
-    theoretical_variance,
-)
 
 
 @pytest.mark.parametrize(
