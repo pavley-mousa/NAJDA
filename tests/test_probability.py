@@ -214,6 +214,31 @@ def test_continuous_pdf_and_cdf_values():
     assert cdf(normal, 0.0) == pytest.approx(0.5)
 
 
+@pytest.mark.parametrize(
+    "kind,params,seed,mean_tolerance,variance_tolerance",
+    [
+        ("uniform", {"low": 2.0, "high": 8.0}, 510, 0.06, 0.12),
+        ("exponential", {"mean": 3.0}, 511, 0.10, 0.55),
+        ("triangular", {"low": 0.0, "mode": 3.0, "high": 6.0}, 512, 0.05, 0.10),
+        ("normal", {"mean": 1.0, "sd": 2.0}, 513, 0.06, 0.12),
+    ],
+)
+def test_continuous_samples_match_theoretical_mean_and_variance(
+    kind, params, seed, mean_tolerance, variance_tolerance
+):
+    rng = RandomStreams(seed=seed).stream(f"continuous_{kind}")
+    spec = DistributionSpec(kind, params)
+
+    samples = [sample_distribution(rng, spec) for _ in range(12_000)]
+
+    assert expected_value(samples) == pytest.approx(
+        theoretical_mean(spec), abs=mean_tolerance
+    )
+    assert variance(samples, ddof=0) == pytest.approx(
+        theoretical_variance(spec), abs=variance_tolerance
+    )
+
+
 def test_standard_normal_sampling_can_generate_negative_values():
     rng = RandomStreams(seed=314).stream("standard_normal")
     spec = DistributionSpec("normal", {"mean": 0.0, "sd": 1.0})
