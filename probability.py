@@ -67,6 +67,15 @@ def sample_distribution(rng: np.random.Generator, spec: DistributionSpec) -> flo
     p = spec.params
     if kind == "deterministic":
         return float(p["value"])
+    if kind == "bernoulli":
+        return float(rng.binomial(n=1, p=float(p["p"])))
+    if kind == "binomial":
+        return float(rng.binomial(n=int(p["n"]), p=float(p["p"])))
+    if kind == "poisson":
+        return float(rng.poisson(lam=float(p["lam"])))
+    if kind == "geometric":
+        # NumPy's geometric distribution counts trials starting at one.
+        return float(rng.geometric(p=float(p["p"])))
     if kind == "exponential":
         mean = float(p["mean"])
         if mean <= 0:
