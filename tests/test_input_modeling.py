@@ -140,13 +140,14 @@ def test_input_summary_rejects_invalid_assumed_mean(invalid_assumed_mean):
 def test_fixed_inputs_document_count_horizon_seed_and_resource_choices():
     fixed_inputs = describe_fixed_inputs(default_config())
 
-    assert len(fixed_inputs) == 7
+    assert len(fixed_inputs) == 8
     by_name = {item.name: item for item in fixed_inputs}
 
     assert by_name["Finite patient population"].parameters["patient_count"] == 36
     assert by_name["Simulation observation horizon"].parameters["horizon_minutes"] == 120.0
     assert by_name["Experiment random seed"].parameters["seed"] == 42
     assert by_name["Ambulance fleet and movement baseline"].parameters["fleet_size"] == 6
+    assert by_name["Hospital allocation policy"].parameters["allocation_strategy"] == "nearest_eligible"
     assert len(
         by_name["Hospital network and service capacities"].parameters["hospitals"]
     ) == 3
@@ -169,6 +170,7 @@ def test_config_input_notes_include_stochastic_and_fixed_inputs():
     assert "finite patient population" in joined
     assert "simulation observation horizon" in joined
     assert "experiment random seed" in joined
+    assert "hospital allocation policy" in joined
     assert "hospital network and service capacities" in joined
     assert "medical inventory policy" in joined
 
