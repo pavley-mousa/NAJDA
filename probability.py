@@ -20,13 +20,37 @@ from config import DistributionSpec
 
 
 def validate_pmf(pmf: dict[str, float]) -> None:
-    if not pmf:
-        raise ValueError("PMF cannot be empty.")
-    if any(p < 0 for p in pmf.values()):
-        raise ValueError("PMF probabilities cannot be negative.")
-    total = sum(pmf.values())
-    if abs(total - 1.0) > 1e-8:
-        raise ValueError(f"PMF must sum to 1, got {total}.")
+    """Validate a categorical probability mass function."""
+    if not isinstance(pmf, dict) or not pmf:
+        raise ValueError("PMF must be a non-empty dictionary.")
+
+    probability_values: list[float] = []
+
+    for label, probability in pmf.items():
+        # Category names must be usable labels for the simulation.
+        if not isinstance(label, str) or not label.strip():
+            raise ValueError("PMF category labels must be non-empty strings.")
+
+        # Reject booleans, non-numeric values, NaN, and infinities explicitly.
+        if (
+            isinstance(probability, (bool, np.bool_))
+            or not isinstance(probability, (int, float, np.integer, np.floating))
+        ):
+            raise ValueError(f"PMF probability for {label!r} must be numeric.")
+
+        numeric_probability = float(probability)
+        if not math.isfinite(numeric_probability):
+            raise ValueError(f"PMF probability for {label!r} must be finite.")
+        if not 0.0 <= numeric_probability <= 1.0:
+            raise ValueError(
+                f"PMF probability for {label!r} must be between 0 and 1."
+            )
+
+        probability_values.append(numeric_probability)
+
+    total_probability = sum(probability_values)
+    if not math.isclose(total_probability, 1.0, rel_tol=0.0, abs_tol=1e-8):
+        raise ValueError(f"PMF must sum to 1, got {total_probability}.")
 
 
 def sample_categorical(rng: np.random.Generator, pmf: dict[str, float]) -> str:
