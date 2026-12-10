@@ -8,6 +8,7 @@ claiming that any parameter was estimated from real emergency-service data.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any, Iterable
 
@@ -15,7 +16,7 @@ import numpy as np
 from scipy import stats
 
 from config import DistributionSpec, SimulationConfig
-from probability import cdf
+from probability import cdf, validate_pmf
 
 
 @dataclass(frozen=True)
@@ -149,6 +150,142 @@ def describe_input_assumptions(config: SimulationConfig) -> list[InputAssumption
     ]
 
 
+def describe_fixed_inputs(config: SimulationConfig) -> list[InputAssumption]:
+    """
+    Document deterministic experiment settings and resource assumptions.
+
+    These inputs are configuration choices, not random observations or fitted
+    parameters. They are listed separately from probability distributions so
+    reviewers can distinguish model structure from stochastic variability.
+    """
+    if not isinstance(config, SimulationConfig):
+        raise ValueError("config must be a SimulationConfig.")
+
+    hospital_details = [
+        {
+            "hospital_id": hospital.hospital_id,
+            "supported_services": list(hospital.supported_services),
+            "triage_staff": hospital.triage_staff,
+            "doctors": hospital.doctors,
+            "treatment_spaces": hospital.treatment_spaces,
+            "max_waiting": hospital.max_waiting,
+        }
+        for hospital in config.hospitals
+    ]
+    inventory_details = [
+        {
+            "item_id": item.item_id,
+            "starting_on_hand": item.starting_on_hand,
+            "target_level": item.target_level,
+            "review_period": item.review_period,
+            "lead_time": item.lead_time,
+            "consumption_by_service": dict(item.consumption_by_service),
+        }
+        for item in config.inventory_items
+    ]
+
+    return [
+        InputAssumption(
+            name="Finite patient population",
+            distribution="Fixed count",
+            parameters={
+                "patient_count": config.patient_count,
+                "incident_report_time": config.incident_report_time,
+            },
+            rationale=(
+                "The initial model represents one terminating incident with a "
+                "finite calling population, rather than an infinite arrival source."
+            ),
+            parameter_source=(
+                "config.py: SimulationConfig.patient_count and "
+                "SimulationConfig.incident_report_time"
+            ),
+        ),
+        InputAssumption(
+            name="Simulation observation horizon",
+            distribution="Fixed duration",
+            parameters={"horizon_minutes": config.horizon_minutes},
+            rationale=(
+                "Sets the end of the terminating replication and defines which "
+                "events are observed within the run."
+            ),
+            parameter_source="config.py: SimulationConfig.horizon_minutes",
+        ),
+        InputAssumption(
+            name="Experiment random seed",
+            distribution="Deterministic seed",
+            parameters={"seed": config.seed},
+            rationale=(
+                "Controls reproducibility of named random streams. The seed is "
+                "not itself a probability distribution or a measured input."
+            ),
+            parameter_source="config.py: SimulationConfig.seed",
+        ),
+        InputAssumption(
+            name="Ambulance fleet and movement baseline",
+            distribution="Configured resources and deterministic baseline",
+            parameters={
+                "fleet_size": len(config.ambulances),
+                "ambulance_speed_km_per_min": config.ambulance_speed_km_per_min,
+                "pickup_minutes": config.pickup_minutes,
+            },
+            rationale=(
+                "Fleet size defines the limited transport capacity. Speed and "
+                "pickup duration provide the baseline travel process; stochastic "
+                "travel variation is documented separately."
+            ),
+            parameter_source=(
+                "config.py: SimulationConfig.ambulances, "
+                "SimulationConfig.ambulance_speed_km_per_min, "
+                "SimulationConfig.pickup_minutes"
+            ),
+        ),
+        InputAssumption(
+            name="Hospital network and service capacities",
+            distribution="Configured finite resources",
+            parameters={"hospitals": hospital_details},
+            rationale=(
+                "Defines which services each fictional hospital can accept and "
+                "the finite triage, doctor, treatment-space, and waiting capacities."
+            ),
+            parameter_source=(
+                "config.py: SimulationConfig.hospitals and HospitalConfig"
+            ),
+        ),
+        InputAssumption(
+            name="Incident identity and location",
+            distribution="Fixed incident attributes",
+            parameters={
+                "incident_id": config.incident_id,
+                "incident_name": config.incident_name,
+                "x": config.incident_x,
+                "y": config.incident_y,
+                "report_time": config.incident_report_time,
+            },
+            rationale=(
+                "Provides a stable synthetic origin for the incident and patient "
+                "group; coordinates are on the fictional model grid."
+            ),
+            parameter_source=(
+                "config.py: SimulationConfig.incident_id, incident_name, "
+                "incident_x, incident_y, incident_report_time"
+            ),
+        ),
+        InputAssumption(
+            name="Medical inventory policy",
+            distribution="Periodic-review configuration",
+            parameters={"items": inventory_details},
+            rationale=(
+                "Defines initial stock, target stock, review interval, replenishment "
+                "lead time, and service-specific consumption for generic supplies."
+            ),
+            parameter_source=(
+                "config.py: SimulationConfig.inventory_items and InventoryItemConfig"
+            ),
+        ),
+    ]
+
+
 def config_input_notes(config: SimulationConfig) -> list[str]:
     """Return readable documentation for all configured synthetic inputs."""
     notes = [
@@ -157,7 +294,11 @@ def config_input_notes(config: SimulationConfig) -> list[str]:
         "The parameter source for each input is the corresponding SimulationConfig field in config.py.",
     ]
 
-    for assumption in describe_input_assumptions(config):
+    all_assumptions = (
+        describe_input_assumptions(config)
+        + describe_fixed_inputs(config)
+    )
+    for assumption in all_assumptions:
         notes.append(
             f"{assumption.name}: {assumption.distribution} "
             f"{assumption.parameters}."
@@ -220,6 +361,109 @@ def summarise_generated_variates(
             "not measured real-world data or operational observations."
         ),
     )
+
+
+def categorical_gof_pvalue(
+    samples: Iterable[str],
+    expected_pmf: dict[str, float],
+    minimum_expected_frequency: float = 5.0,
+) -> float | None:
+    """
+    Run a Pearson Chi-Square goodness-of-fit test for categorical observations.
+
+    The PMF must be specified before observing the sample. Categories with
+    zero expected probability are excluded only when they are also unobserved.
+    Every tested category must have at least the configured expected frequency.
+
+    Returns None for fewer than five observations. If expected counts are too
+    small, raises ValueError instead of silently reporting an unreliable p-value.
+    """
+    validate_pmf(expected_pmf)
+
+    if (
+        isinstance(minimum_expected_frequency, (bool, np.bool_))
+        or not isinstance(
+            minimum_expected_frequency,
+            (int, float, np.integer, np.floating),
+        )
+        or not np.isfinite(float(minimum_expected_frequency))
+        or float(minimum_expected_frequency) <= 0.0
+    ):
+        raise ValueError("minimum_expected_frequency must be a positive finite number.")
+
+    if samples is None or isinstance(samples, (str, bytes)):
+        raise ValueError("categorical samples must be a one-dimensional iterable.")
+
+    try:
+        observed_values = list(samples)
+    except TypeError as error:
+        raise ValueError("categorical samples must be iterable.") from error
+
+    for index, value in enumerate(observed_values):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(
+                f"categorical samples[{index}] must be a non-empty string label."
+            )
+
+    sample_count = len(observed_values)
+    if sample_count < 5:
+        return None
+
+    observed_counts = Counter(observed_values)
+    unknown_categories = set(observed_counts) - set(expected_pmf)
+    if unknown_categories:
+        raise ValueError(
+            f"Observed categories are absent from the expected PMF: "
+            f"{sorted(unknown_categories)}."
+        )
+
+    positive_categories = [
+        category
+        for category, probability in expected_pmf.items()
+        if probability > 0.0
+    ]
+
+    impossible_observations = [
+        category
+        for category in expected_pmf
+        if expected_pmf[category] == 0.0 and observed_counts.get(category, 0) > 0
+    ]
+    if impossible_observations:
+        raise ValueError(
+            f"Observed categories have zero probability in the expected PMF: "
+            f"{sorted(impossible_observations)}."
+        )
+
+    if len(positive_categories) < 2:
+        raise ValueError("Chi-Square GOF requires at least two positive-probability categories.")
+
+    observed_frequencies = np.asarray(
+        [observed_counts.get(category, 0) for category in positive_categories],
+        dtype=float,
+    )
+    expected_frequencies = np.asarray(
+        [expected_pmf[category] * sample_count for category in positive_categories],
+        dtype=float,
+    )
+
+    too_small = {
+        category: float(expected)
+        for category, expected in zip(positive_categories, expected_frequencies)
+        if expected < float(minimum_expected_frequency)
+    }
+    if too_small:
+        raise ValueError(
+            "Chi-Square approximation is unreliable because expected frequencies "
+            f"are below {float(minimum_expected_frequency):g}: {too_small}. "
+            "Collect more observations or combine substantively similar categories "
+            "before applying the test."
+        )
+
+    result = stats.chisquare(
+        f_obs=observed_frequencies,
+        f_exp=expected_frequencies,
+    )
+    return float(result.pvalue)
 
 
 def continuous_distribution_gof_pvalue(
