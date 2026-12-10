@@ -14,7 +14,7 @@
 | 03 | Python environment and repository setup | Complete |
 | 04 | Data models and configuration | Core model, configuration, and cross-module compatibility checks complete |
 | 05 | Probability and random-number generation | Complete |
-| 06 | Input modeling | Partially implemented |
+| 06 | Input modeling | Complete |
 | 07 | Incident generation and ambulance dispatch | Implemented; correctness fixes required |
 | 08 | Hospital queues and allocation | Implemented; correctness fixes required |
 | 09 | Inventory and replenishment | Implemented; edge-case review required |
@@ -137,21 +137,28 @@ Acceptance checks:
 ## Task 06 — Input Modeling
 
 **Course alignment:** Chapter 6  
-**Status:** Partially implemented
+**Status:** Complete
 
-File:
-- input_modeling.py
+Files:
+- `input_modeling.py`
+- `tests/test_input_modeling.py`
+- `config.py` (source configuration for documented assumptions)
 
-Work:
-- Document synthetic input assumptions and parameters.
-- Summarize generated input samples.
-- Demonstrate goodness-of-fit methods where appropriate.
-- Keep assumed inputs distinct from measured observations.
+Implemented:
+- Document all six configured stochastic inputs: arrival times, priority PMF, required-service PMF, triage times, treatment times, and ambulance travel-time variation. Each record includes its configured distribution, parameter values, rationale, parameter source, and synthetic-data provenance.
+- Document fixed experiment inputs separately: finite patient count, simulation horizon, random seed, ambulance fleet and movement baseline, hospital network and capacities, allocation policy, incident identity/location, and inventory policy.
+- Summarize generated samples without inventing zero statistics for empty samples or reporting sample variance/standard deviation for a single observation.
+- Validate sample values, summary names, assumed means, expected PMFs, and goodness-of-fit thresholds.
+- Provide a fixed-parameter one-sample Kolmogorov-Smirnov diagnostic for all configured continuous distributions, including lower-truncated Normal.
+- Provide a Pearson Chi-Square goodness-of-fit diagnostic for categorical inputs such as patient priority and required hospital service. It rejects unknown/impossible categories and refuses unreliable results when expected frequencies fall below the configured minimum (5 by default), rather than silently reporting a misleading p-value.
+- Explicitly state that generated values and model parameters are synthetic assumptions, not fitted real hospital data.
 
 Acceptance checks:
-- Every input distribution has a documented reason and parameter source.
-- Synthetic values are never described as fitted real hospital data.
-- Tests cover small samples and invalid parameters.
+- Every configured stochastic input has a documented reason and parameter source.
+- Deterministic experiment settings and capacity assumptions are identified separately from probability distributions.
+- Synthetic inputs are not described as fitted real hospital observations.
+- Tests cover empty and small samples, invalid values and parameters, PMF frequency calculations, low expected-frequency handling, and continuous/discrete goodness-of-fit methods.
+- The complete Pytest suite and command-line simulation smoke test pass in GitHub Actions. Accepted verification: run #36, commit `4bbca1a590c44e511d3f437622ce7ec363a88020`, **259 tests passed in 17.06s**.
 
 ## Task 07 — Incident Generation and Ambulance Dispatch
 
