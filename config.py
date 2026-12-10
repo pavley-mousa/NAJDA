@@ -107,7 +107,17 @@ class DistributionSpec:
         # Normalize the distribution name once for case-insensitive validation.
         _require_text(self.kind, "distribution kind")
         normalized_kind = self.kind.lower()
-        supported_kinds = {"deterministic", "exponential", "uniform", "triangular", "normal"}
+        supported_kinds = {
+            "bernoulli",
+            "binomial",
+            "deterministic",
+            "exponential",
+            "geometric",
+            "normal",
+            "poisson",
+            "triangular",
+            "uniform",
+        }
 
         if normalized_kind not in supported_kinds:
             raise ValueError(
@@ -126,6 +136,25 @@ class DistributionSpec:
         # Validate the parameters required by the selected distribution.
         if normalized_kind == "deterministic":
             self._require_parameters(("value",))
+        elif normalized_kind == "bernoulli":
+            self._require_parameters(("p",))
+            _require_number(self.params["p"], "Bernoulli p", minimum=0.0)
+            if self.params["p"] > 1.0:
+                raise ValueError("Bernoulli p must be between 0 and 1.")
+        elif normalized_kind == "binomial":
+            self._require_parameters(("n", "p"))
+            _require_integer(self.params["n"], "binomial n", minimum=0)
+            _require_number(self.params["p"], "Binomial p", minimum=0.0)
+            if self.params["p"] > 1.0:
+                raise ValueError("Binomial p must be between 0 and 1.")
+        elif normalized_kind == "poisson":
+            self._require_parameters(("lam",))
+            _require_number(self.params["lam"], "Poisson lam", minimum=0.0)
+        elif normalized_kind == "geometric":
+            self._require_parameters(("p",))
+            _require_number(self.params["p"], "Geometric p", minimum=0.0, allow_minimum=False)
+            if self.params["p"] > 1.0:
+                raise ValueError("Geometric p must be at most 1.")
         elif normalized_kind == "exponential":
             self._require_parameters(("mean",))
             _require_number(self.params["mean"], "exponential mean", minimum=0.0, allow_minimum=False)
