@@ -7,7 +7,7 @@ This is a compact milestone dashboard. The detailed task definitions and accepta
 - [x] **Milestone 1 — Inspect existing project and structure.** Reviewed the GitHub repository, current documentation, dependency file, tests, simulation modules, and all four existing UI screens. Existing structure and UI identity are being preserved.
 - [x] **Milestone 2 — Complete documentation and data models.** Project scope and conceptual model are present. Task 04.1–04.3 model validation, configuration checks, state transitions, guarded assignments, and cross-module identifier reconciliation are complete. Broader operational edge cases remain tracked in their runtime milestones.
 - [x] **Milestone 3 — Probability and random-number generation.** Discrete and continuous distributions, PMF/PDF/CDF, theoretical and sample moments, parameter validation, named random streams, statistical checks, and reproducibility are complete.
-- [ ] **Milestone 4 — Input modeling and patient generation.** Existing implementation is present; review remains open.
+- [x] **Milestone 4 — Input modeling.** Configured stochastic and fixed inputs are documented with rationale and parameter sources; generated sample summaries and KS/Chi-Square goodness-of-fit diagnostics are covered by tests.
 - [ ] **Milestone 5 — Ambulance simulation.** Existing implementation is present; correctness review remains open.
 - [ ] **Milestone 6 — Hospital queueing simulation.** Existing implementation is present; resource-acquisition review remains open.
 - [ ] **Milestone 7 — Hospital allocation engine.** Existing strategies are present; eligibility and load definitions remain under review.
@@ -24,7 +24,7 @@ The project owner approved replacing Streamlit with React + TypeScript for the f
 
 ## Current focus
 
-**Next focus: Task 06 — Input modeling (partially implemented; review and validation remain open)**
+**Next focus: Task 07 — Incident generation and ambulance dispatch (implemented; correctness fixes remain open)**
 
 Execution order: CI → Models/Config → Probability/RNG → Input Modeling → Ambulance/Incident → Hospital Queues/Allocation → Inventory → Metrics → Experiments/Verification → FastAPI → React UI → remove transitional Streamlit → Final QA.
 
@@ -38,6 +38,8 @@ Recent repository change:
 - Task 05 is complete: probability.py supports Bernoulli, Binomial, Poisson, Geometric, Uniform, Exponential, Normal (including explicit lower truncation), Triangular, and deterministic distributions.
 - probability.py now evaluates PMF/PDF/CDF and theoretical means/variances; random_generator.py creates reproducible named streams independent of stream creation order.
 - tests/test_probability.py and tests/test_random_generator.py verify parameter validation, known probability values, sample means/variances, truncation behavior, and seed/stream reproducibility.
+- Task 06 is complete: input_modeling.py documents six configured stochastic inputs and the fixed experiment settings, provides safe sample summaries, a continuous-distribution KS diagnostic, and a categorical Chi-Square GOF diagnostic for priority/service PMFs.
+- tests/test_input_modeling.py covers input provenance, empty/small/invalid samples, all configured continuous distributions, priority/service frequency checks, and low expected-frequency rejection.
 
 ## Verification record
 
@@ -46,6 +48,7 @@ Recent repository change:
 - The previous full-suite baseline on commit `72be6a3621e078c8a27259f262bdd0c382f4579b` (run #6) also passed.
 - Task 04.3 code commit `f17adbaea995698a112388f18c5517115470718e` passed GitHub Actions run #9: **111 tests passed in 1.39s**, dependency installation succeeded, and the command-line simulation smoke test passed.
 - Task 05 code and statistical tests passed GitHub Actions run #24 on commit `0880e06f738b12aba4d936bac5a226f142487a3e`: **200 tests passed in 15.07s**, dependency installation succeeded, and the command-line simulation smoke test passed.
+- Task 06 code and input-modeling tests passed GitHub Actions run #36 on commit `4bbca1a590c44e511d3f437622ce7ec363a88020`: **259 tests passed in 17.06s**, dependency installation succeeded, and the command-line simulation smoke test passed.
 - Do not mark a milestone complete until the relevant tests pass and its acceptance checks in the roadmap are satisfied.
 
 ### Test directly on GitHub
