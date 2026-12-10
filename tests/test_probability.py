@@ -16,6 +16,24 @@ def test_pmf_must_sum_to_one():
         validate_pmf({"a": 0.2, "b": 0.2})
 
 
+@pytest.mark.parametrize(
+    "invalid_pmf",
+    [
+        {},
+        {"a": -0.1, "b": 1.1},
+        {"a": float("nan"), "b": 0.0},
+        {"a": float("inf"), "b": 0.0},
+        {"a": True},
+        {"": 1.0},
+        {1: 1.0},
+        {"a": "1.0"},
+    ],
+)
+def test_invalid_pmf_is_rejected(invalid_pmf):
+    with pytest.raises(ValueError):
+        validate_pmf(invalid_pmf)
+
+
 def test_seed_reproducibility():
     a = RandomStreams(42)
     b = RandomStreams(42)
