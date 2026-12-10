@@ -12,7 +12,7 @@ It models synthetic patient generation, ambulance dispatch and transport, hospit
 
 - Initial project scope and conceptual model are documented.
 - A SimPy simulation engine and automated test suite are present.
-- A Streamlit UI prototype contains four demonstration screens.
+- A four-screen Streamlit prototype exists as a temporary migration reference; the approved final dashboard will use React + TypeScript with FastAPI.
 - **The UI is not yet connected to the SimPy engine.** Dashboard figures and the schematic map are demonstration data, not simulation results.
 - Core code review and metric correctness improvements remain in progress.
 
@@ -43,7 +43,10 @@ See [PROJECT_SCOPE.md](docs/PROJECT_SCOPE.md) for project objectives and boundar
 - NumPy and SciPy
 - Pandas
 - Matplotlib and Plotly
-- Streamlit
+- FastAPI (planned API layer)
+- React + TypeScript (approved frontend; implementation pending)
+- Recharts and Leaflet (planned visualization libraries)
+- Streamlit (temporary prototype only; removal follows successful React migration)
 - Pytest
 
 ## Repository structure
@@ -122,13 +125,15 @@ A green check means the configured automated checks passed for that commit. It d
 python -m pytest -v
 ~~~
 
-## Run the UI prototype
+## Current UI and planned web application
+
+The existing Streamlit prototype can still be opened during the migration:
 
 ~~~powershell
 streamlit run ui/ui_app.py
 ~~~
 
-The UI currently uses synthetic demonstration values and a schematic map. Do not interpret these as live hospital or ambulance data.
+It uses synthetic demonstration values and a schematic map; do not interpret these as live hospital or ambulance data. The approved final frontend is React + TypeScript, served through a small FastAPI integration layer. Frontend setup and run commands will be added when the `frontend/` application is created. Streamlit will be removed only after the React dashboard has feature parity, is connected to the real simulation engine, and passes the final checks.
 
 ## Responsible use and limitations
 

@@ -15,14 +15,18 @@ This is a compact milestone dashboard. The detailed task definitions and accepta
 - [ ] **Milestone 9 — Integrate the full SimPy engine.** A runnable engine exists; integration and end-to-end correctness checks remain open.
 - [ ] **Milestone 10 — Metrics and output analysis.** KPI calculations exist; definitions and horizon accounting need correction.
 - [ ] **Milestone 11 — Experiments, verification, and validation.** Replication and verification examples exist; broader validation remains open.
-- [ ] **Milestone 12 — Connect the existing UI to simulation results.** The four-screen Streamlit UI is currently a labeled demonstration prototype and is not connected to the engine.
+- [ ] **Milestone 12 — Build and integrate the React web dashboard.** React + TypeScript is approved as the final frontend, with FastAPI as a thin API over Python/SimPy. The current Streamlit prototype is transitional and will be removed after React feature parity and final tests.
 - [ ] **Milestone 13 — Final testing, documentation, and presentation.** Pending completion of the implementation milestones.
+
+## Accepted frontend decision
+
+The project owner approved replacing Streamlit with React + TypeScript for the final dashboard. FastAPI will connect the frontend to the existing Python/SimPy engine. Keep the Streamlit prototype temporarily as a visual reference; do not remove it until React feature parity, API integration, and final checks pass.
 
 ## Current focus
 
 **First gate — GitHub Actions automation, then Milestone 2 verification**
 
-Execution order: CI → Models/Config → Probability/RNG → Input Modeling → Ambulance/Incident → Hospital Queues/Allocation → Inventory → Metrics → Experiments/Verification → FastAPI → React UI → Final QA.
+Execution order: CI → Models/Config → Probability/RNG → Input Modeling → Ambulance/Incident → Hospital Queues/Allocation → Inventory → Metrics → Experiments/Verification → FastAPI → React UI → remove transitional Streamlit → Final QA.
 
 Recent repository change:
 - models.py: added validation for incident, patient, event, identifiers, timestamps, and numeric fields.

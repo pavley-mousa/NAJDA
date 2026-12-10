@@ -260,26 +260,41 @@ Acceptance checks:
 - Verification tests use stable tolerances and sufficient simulated observations.
 - The report distinguishes verification from real-world validation.
 
-## Task 12 — UI Integration
+## Task 12 — React Web Dashboard and FastAPI Integration
 
 **Course alignment:** Demonstration and reporting layer  
-**Status:** UI prototype only; integration pending
+**Status:** React replacement approved; current Streamlit prototype is transitional
 
 Files:
-- ui/ui_app.py
+- Existing transition reference: `ui/ui_app.py`
+- Planned frontend root: `frontend/` (create when this task begins)
+- Planned API service: a small FastAPI module (create when the API contract is ready)
+
+Technology decision:
+- React + TypeScript is the approved final frontend.
+- FastAPI is the thin HTTP integration layer.
+- Python + SimPy remains the only simulation engine and source of simulation results.
+- Streamlit is retained only as a temporary working reference during migration. Remove it only after React feature parity, API integration, and final tests pass.
 
 Work:
-- Preserve the current NAJDA visual identity and four main screens.
-- Replace hardcoded demo metrics with actual simulation results.
-- Make the Run Simulation button call the simulation interface.
-- Display the selected scenario, seed, allocation strategy, and run status.
-- Label any remaining schematic map or synthetic demo data clearly.
+- Reproduce the approved NAJDA visual reference across Command Center, Live Operations Map, Hospital Network, and Simulation & Results.
+- Define and document request/response schemas between React and the Python engine.
+- Build a small FastAPI service without moving domain or simulation logic into the API layer.
+- Create reusable React components for navigation, KPI cards, statuses, event feed, charts, tables, filters, and map panels.
+- Replace hardcoded demo metrics with real simulation and experiment results.
+- Add loading, success, error, empty, and running states to the frontend.
+- Use synthetic configured locations for the map; do not imply live GPS tracking.
+- Keep fixture data visibly labelled as demo data until API integration is complete.
 
 Acceptance checks:
-- UI runs without errors.
-- Running a scenario calls the real SimPy engine.
-- Displayed KPIs match the returned simulation result.
-- No demo values are shown as real simulation outputs.
+- React application builds and runs from a clean setup using documented commands.
+- FastAPI validates requests and returns documented response schemas.
+- Running a scenario from React invokes the real Python SimPy engine.
+- Displayed KPIs and charts match the returned simulation/experiment results.
+- All four screens preserve the approved NAJDA reference layout and remain usable at supported viewport sizes.
+- No unlabelled fixture or hardcoded demo values remain in the final dashboard.
+- Frontend, API, and end-to-end smoke tests pass.
+- Streamlit and its dependencies are removed only after React fully replaces the existing prototype and the final checks pass.
 
 ## Task 13 — Final Documentation and Submission
 
@@ -295,7 +310,8 @@ Deliverables:
 
 Acceptance checks:
 - A clean environment can install dependencies and run the tests.
-- A reviewer can run one simulation and the Streamlit UI using documented commands.
+- A reviewer can run one simulation and the React web application using documented commands.
+- The final frontend is API-connected and does not depend on Streamlit.
 - Every claimed feature is implemented and tested.
 - The student can explain the main simulation flow and key code modules.
 
@@ -311,6 +327,10 @@ Acceptance checks:
 - DEVELOPMENT_PROGRESS.md is only a compact milestone dashboard and does not duplicate detailed task acceptance checks.
 - Inter-hospital transfers, ICU pathways, live maps, real data connections, and medical decision support are not part of the initial deliverable. Add them only if the base model is correct and the course requirements are already met.
 ---
+
+## Accepted technology decision
+
+The project owner approved replacing the final Streamlit dashboard with a React + TypeScript web application. FastAPI will provide a thin API over the existing Python/SimPy engine. This changes only the presentation/integration technology; it does not change the seven academic simulation topics or move simulation calculations into JavaScript. The current Streamlit prototype remains temporarily available during migration and is removed only after React has full feature parity and passes the required tests.
 
 ## Prioritized implementation order
 
@@ -337,7 +357,7 @@ This is the execution order based on technical dependencies. Keep the task IDs b
 1. Work on one focused task at a time. A task is not complete because its code exists; it is complete only when its acceptance checks and relevant tests pass.
 2. Keep changes small and reviewable. Use descriptive variable names and comments that explain meaningful logic, not comments that merely repeat the code.
 3. Do not create a second simulation engine in JavaScript. Python/SimPy remains the single source of simulation truth; the web application consumes API results.
-4. Keep the current Streamlit prototype runnable while the React application is developed. The original project brief lists a Streamlit dashboard, so do not remove it or claim React replaces the academic deliverable until that requirement has been explicitly accepted.
+4. React + TypeScript is approved as the final dashboard. Keep the current Streamlit prototype only as a temporary migration reference; remove it and the Streamlit dependency after React reaches feature parity, API integration, and all final checks pass.
 5. Never present mock values as simulation results. Any fixtures used during UI styling must be visibly labelled as demo data and replaced by API-backed results before integration is complete.
 6. Do not add a database, authentication, microservices, live GPS, real traffic, or inter-hospital transfers unless a documented project requirement justifies the added complexity.
 7. Update this roadmap and the compact progress dashboard after each accepted task. Do not create additional competing task lists.
