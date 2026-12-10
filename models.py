@@ -22,6 +22,26 @@ from dataclasses import dataclass, field
 VALID_PRIORITIES = {"critical", "high", "normal"}
 VALID_SERVICES = {"trauma", "general", "burns", "pediatric"}
 
+# Patient timestamps follow the actual ambulance-to-hospital process.
+PATIENT_COMMON_EVENT_ORDER = (
+    "created",
+    "waiting_ambulance",
+    "ambulance_at_scene",
+    "picked_up",
+)
+PATIENT_HOSPITAL_EVENT_ORDER = (
+    "hospital_arrival",
+    "triage_wait_start",
+    "triage_start",
+    "triage_end",
+    "treatment_wait_start",
+    "treatment_start",
+    "treatment_end",
+    "completed",
+)
+PATIENT_HOSPITAL_EVENT_NAMES = frozenset(PATIENT_HOSPITAL_EVENT_ORDER)
+
+
 # Patient states represent the supported stages in the modeled process.
 VALID_PATIENT_STATUS = {
     "created",
@@ -72,6 +92,46 @@ def _require_optional_identifier(value: str | None, field_name: str) -> None:
     """Validate an identifier only when the optional field has been supplied."""
     if value is not None:
         _require_non_empty_text(value, field_name)
+
+
+def _validate_patient_event_order(timestamps: dict[str, float]) -> None:
+    """Ensure recorded patient events follow the modeled process chronology."""
+    has_unallocated_event = "unallocated" in timestamps
+    has_hospital_event = any(
+        event_name in timestamps for event_name in PATIENT_HOSPITAL_EVENT_NAMES
+    )
+
+    # Unallocated is an alternative outcome, not a step before hospital treatment.
+    if has_unallocated_event and has_hospital_event:
+        raise ValueError(
+            "An unallocated patient cannot have hospital-arrival or care timestamps."
+        )
+
+    # Only events that have happened are checked; later stages are optional when
+    # the simulation horizon ends before the patient journey is complete.
+    if has_unallocated_event:
+        expected_event_order = (*PATIENT_COMMON_EVENT_ORDER, "unallocated")
+    else:
+        expected_event_order = (
+            *PATIENT_COMMON_EVENT_ORDER,
+            *PATIENT_HOSPITAL_EVENT_ORDER,
+        )
+
+    recorded_events = [
+        (event_name, timestamps[event_name])
+        for event_name in expected_event_order
+        if event_name in timestamps
+    ]
+
+    for (previous_name, previous_time), (current_name, current_time) in zip(
+        recorded_events, recorded_events[1:]
+    ):
+        # Equal times are valid because SimPy can process simultaneous events.
+        if current_time < previous_time:
+            raise ValueError(
+                f"timestamps[{current_name!r}] cannot be earlier than "
+                f"timestamps[{previous_name!r}]."
+            )
 
 
 @dataclass
@@ -172,6 +232,34 @@ class Patient:
                 raise ValueError(
                     f"timestamps[{event_name!r}] cannot be earlier than creation_time."
                 )
+
+        # Validate the process order after checking each event's individual time.
+        _validate_patient_event_order(self.timestamps)
+
+    def record_timestamp(self, event_name: str, event_time: float) -> None:
+        """Record one patient event only when it preserves the process timeline."""
+        _require_non_empty_text(event_name, "timestamp event name")
+        _require_non_negative_number(event_time, f"timestamps[{event_name!r}]")
+
+        if event_time < self.creation_time:
+            raise ValueError(
+                f"timestamps[{event_name!r}] cannot be earlier than creation_time."
+            )
+
+        # Re-recording the same event at the same time is harmless; changing it is not.
+        if event_name in self.timestamps:
+            if self.timestamps[event_name] != event_time:
+                raise ValueError(
+                    f"Timestamp event {event_name!r} has already been recorded."
+                )
+            return
+
+        # Validate a copy first so a rejected event never corrupts patient history.
+        updated_timestamps = dict(self.timestamps)
+        updated_timestamps[event_name] = event_time
+        _validate_patient_event_order(updated_timestamps)
+
+        self.timestamps[event_name] = event_time
 
 
 @dataclass

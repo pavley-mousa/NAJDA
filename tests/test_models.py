@@ -153,3 +153,140 @@ def test_patient_process_timestamp_can_equal_creation_time():
     )
 
     assert patient.timestamps["created"] == 5.0
+
+
+
+def test_patient_accepts_complete_ordered_hospital_journey():
+    """A complete patient history follows the process order."""
+    patient = make_valid_patient(
+        timestamps={
+            "completed": 7.0,
+            "treatment_end": 7.0,
+            "treatment_start": 6.0,
+            "treatment_wait_start": 5.0,
+            "triage_end": 5.0,
+            "triage_start": 4.0,
+            "triage_wait_start": 3.0,
+            "hospital_arrival": 3.0,
+            "picked_up": 2.0,
+            "ambulance_at_scene": 1.0,
+            "waiting_ambulance": 0.0,
+            "created": 0.0,
+        }
+    )
+
+    assert patient.timestamps["completed"] == 7.0
+
+
+@pytest.mark.parametrize(
+    ("timestamps", "expected_event"),
+    [
+        (
+            {"created": 0.0, "waiting_ambulance": 1.0, "picked_up": 3.0, "hospital_arrival": 2.0},
+            "hospital_arrival",
+        ),
+        (
+            {"triage_start": 4.0, "triage_end": 3.0},
+            "triage_end",
+        ),
+        (
+            {"triage_end": 4.0, "treatment_start": 5.0, "treatment_end": 7.0, "completed": 6.0},
+            "completed",
+        ),
+    ],
+)
+def test_patient_rejects_out_of_order_events(timestamps, expected_event):
+    """Known event stages are validated regardless of dictionary insertion order."""
+    with pytest.raises(ValueError, match=f"timestamps\\[{expected_event!r}\\].*cannot be earlier"):
+        make_valid_patient(timestamps=timestamps)
+
+
+def test_patient_accepts_equal_timestamps_for_adjacent_events():
+    """Simultaneous events are valid in a discrete-event simulation."""
+    patient = make_valid_patient(
+        timestamps={
+            "created": 1.0,
+            "waiting_ambulance": 1.0,
+            "ambulance_at_scene": 2.0,
+            "picked_up": 2.0,
+            "hospital_arrival": 2.0,
+            "triage_wait_start": 2.0,
+            "triage_start": 2.0,
+            "triage_end": 3.0,
+            "treatment_wait_start": 3.0,
+            "treatment_start": 3.0,
+            "treatment_end": 4.0,
+            "completed": 4.0,
+        }
+    )
+
+    assert patient.timestamps["picked_up"] == patient.timestamps["hospital_arrival"]
+
+
+def test_patient_accepts_unallocated_path_without_hospital_events():
+    """An unallocated patient follows an alternative terminal process path."""
+    patient = make_valid_patient(
+        status="unallocated",
+        timestamps={
+            "created": 0.0,
+            "waiting_ambulance": 1.0,
+            "ambulance_at_scene": 2.0,
+            "picked_up": 3.0,
+            "unallocated": 3.0,
+        },
+    )
+
+    assert patient.timestamps["unallocated"] == 3.0
+
+
+def test_patient_rejects_unallocated_path_with_hospital_events():
+    """An unallocated patient cannot also have arrived at a hospital."""
+    with pytest.raises(ValueError, match="unallocated patient cannot have"):
+        make_valid_patient(
+            timestamps={
+                "picked_up": 2.0,
+                "unallocated": 3.0,
+                "hospital_arrival": 4.0,
+            }
+        )
+
+
+def test_record_timestamp_rejects_out_of_order_runtime_event():
+    """Runtime timestamp writes use the same chronology validation as construction."""
+    patient = make_valid_patient(
+        timestamps={
+            "created": 0.0,
+            "waiting_ambulance": 1.0,
+            "ambulance_at_scene": 2.0,
+            "picked_up": 3.0,
+        }
+    )
+
+    with pytest.raises(ValueError, match="cannot be earlier than"):
+        patient.record_timestamp("hospital_arrival", 2.5)
+
+    assert "hospital_arrival" not in patient.timestamps
+
+
+def test_record_timestamp_allows_idempotent_duplicate():
+    """The same event may be re-recorded at the exact same simulation time."""
+    patient = make_valid_patient(timestamps={"created": 0.0})
+    patient.record_timestamp("hospital_arrival", 3.0)
+    patient.record_timestamp("hospital_arrival", 3.0)
+
+    assert patient.timestamps["hospital_arrival"] == 3.0
+
+
+def test_record_timestamp_rejects_changing_existing_event_time():
+    """A recorded event cannot silently move to a different simulation time."""
+    patient = make_valid_patient(timestamps={"created": 0.0, "waiting_ambulance": 1.0})
+
+    with pytest.raises(ValueError, match="already been recorded"):
+        patient.record_timestamp("waiting_ambulance", 2.0)
+
+
+def test_patient_accepts_partial_history_at_simulation_horizon():
+    """A patient may still be waiting or travelling when the run horizon is reached."""
+    patient = make_valid_patient(timestamps={"created": 0.0, "waiting_ambulance": 1.0})
+
+    assert "hospital_arrival" not in patient.timestamps

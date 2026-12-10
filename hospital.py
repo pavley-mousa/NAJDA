@@ -93,32 +93,33 @@ class SimulatedHospital:
         service_rng = self.rng.stream("service")
 
         patient.status = "at_hospital"
-        patient.timestamps["hospital_arrival"] = self.env.now
+        patient.record_timestamp("hospital_arrival", self.env.now)
         self._accumulate_busy()
 
         with self.triage.request(priority=rank) as req:
             patient.status = "triage"
-            patient.timestamps["triage_wait_start"] = self.env.now
+            patient.record_timestamp("triage_wait_start", self.env.now)
             yield req
             self._accumulate_busy()
-            patient.timestamps["triage_start"] = self.env.now
+            patient.record_timestamp("triage_start", self.env.now)
             triage_time = sample_distribution(service_rng, self.sim_config.triage_time)
             yield self.env.timeout(max(triage_time, 0.1))
-            patient.timestamps["triage_end"] = self.env.now
+            patient.record_timestamp("triage_end", self.env.now)
             self._accumulate_busy()
 
         with self.spaces.request() as space_req:
             yield space_req
             with self.doctors.request(priority=rank) as doc_req:
                 patient.status = "treatment"
-                patient.timestamps["treatment_wait_start"] = self.env.now
+                patient.record_timestamp("treatment_wait_start", self.env.now)
                 yield doc_req
                 self._accumulate_busy()
-                patient.timestamps["treatment_start"] = self.env.now
+                patient.record_timestamp("treatment_start", self.env.now)
                 self.inventory.consume(patient.required_service, self.env.now)
                 treat_time = sample_distribution(service_rng, self.sim_config.treatment_time)
                 yield self.env.timeout(max(treat_time, 0.1))
-                patient.timestamps["treatment_end"] = self.env.now
+                patient.record_timestamp("treatment_end", self.env.now)
+                patient.record_timestamp("completed", self.env.now)
                 patient.status = "completed"
                 self.completed_patients.append(patient)
                 self._accumulate_busy()

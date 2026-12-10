@@ -85,3 +85,18 @@ def test_treatment_space_capacity_blocks():
         env.process(run_p(_patient(f"P{i}", "normal")))
     env.run(until=250)
     assert occupied_peak["n"] <= 1
+
+
+
+def test_completed_patient_has_completed_timestamp():
+    """Treatment completion is explicitly recorded at the treatment-end time."""
+    env = simpy.Environment()
+    hospital = _tiny_hospital(env)
+    patient = _patient("P-COMPLETE", "high")
+
+    env.process(hospital.handle_patient(patient))
+    env.run(until=200)
+
+    assert patient.status == "completed"
+    assert patient.timestamps["completed"] == patient.timestamps["treatment_end"]
+    assert patient in hospital.completed_patients

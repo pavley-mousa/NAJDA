@@ -48,6 +48,6 @@ def generate_incident_and_patients(
             creation_time=t,
             status="created",
         )
-        patient.timestamps["created"] = t
+        patient.record_timestamp("created", t)
         patients.append(patient)
     return incident, patients
