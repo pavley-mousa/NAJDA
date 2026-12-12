@@ -199,9 +199,35 @@ The initial strategies to compare are:
 
 - **Nearest eligible hospital:** choose the eligible hospital with the shortest estimated travel time.
 - **Least-loaded eligible hospital:** choose the eligible hospital with the lowest configured load measure.
-- **Nearest capable hospital:** choose the nearest hospital that supports the required service and has sufficient modelled capacity.
+- **Nearest capable hospital:** from the same eligible set (supports the required service and below its configured `max_waiting` waiting limit), choose the nearest hospital that currently has both a free doctor and a free treatment space. This immediate pair is a strategy-specific preference: the other strategies may select a hospital whose treatment resources are all occupied, provided waiting capacity remains. `max_waiting` counts only waiting patients (triage and treatment queues), not patients in service.
 
 If no hospital is eligible, the model records an unallocated case. It must not silently assign the patient to an incapable or full hospital. The handling of this case will be defined and tested during implementation.
+
+### Hospital load measure (least_loaded)
+
+The **least-loaded eligible hospital** strategy uses the following bottleneck resource pressure definition, `current_load`. Let `BT` be the busy triage staff count, `QT` the triage queue length, `BD` the busy doctors count, `BS` the occupied treatment spaces, `QH` the shared treatment admission queue length, and `T`, `D`, `S` the configured triage staff, doctor, and treatment-space capacities (all guaranteed positive by configuration validation):
+
+```python
+triage_pressure = (BT + QT) / T
+doctor_pressure = (BD + QH) / D
+space_pressure = (BS + QH) / S
+
+current_load = max(
+    triage_pressure,
+    doctor_pressure,
+    space_pressure,
+)
+```
+
+Semantics:
+
+- Each pressure component measures occupied capacity plus waiting demand for that resource, normalized by that resource's own capacity.
+- A patient waiting for treatment requires both a doctor and a treatment space, so `QH` contributes to both the doctor-pressure and space-pressure components. The components are evaluated independently and combined by maximum; they are never added together.
+- `current_load` represents **bottleneck resource pressure**, not measured utilization. Utilization is a time-averaged quantity reported separately; this load is a snapshot at the allocation instant.
+- The score is non-negative and may exceed `1.0` when demand (occupancy plus queue) exceeds a resource's capacity.
+- As a snapshot decision measure for `least_loaded`, it does not predict service duration, future arrivals, or travel time. When hospitals have equal load, the existing travel-time tie-break applies.
+
+Worked example: with `T=2, D=3, S=4` and `BT=1, QT=1, BD=1, BS=1, QH=2`, the pressures are triage `2/2 = 1.0`, doctor `3/3 = 1.0`, and space `3/4 = 0.75`, so `current_load = 1.0`. In an asymmetric overload with `T=2, D=3, S=4`, `BD=3, BS=3, QH=4`, doctor pressure is `7/3 ≈ 2.333` and space pressure is `7/4 = 1.75`, so `current_load = 2.333` (the doctor is the bottleneck).
 
 ## 13. Inventory Logic – Conceptual Rules
 

@@ -29,6 +29,9 @@ class AmbulanceUnit:
         self.assigned_patient_id: str | None = None
         self.busy_time = 0.0
         self.trips = 0
+        # Start time of the trip currently under way; None while idle. This is
+        # the single authoritative trip-start record (see simulation._trip).
+        self.current_trip_started_at: float | None = None
 
     @property
     def ambulance_id(self) -> str:

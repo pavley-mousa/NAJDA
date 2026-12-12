@@ -178,12 +178,14 @@ def test_patient_accepts_complete_ordered_hospital_journey():
             "hospital_arrival": 3.0,
             "picked_up": 2.0,
             "ambulance_at_scene": 1.0,
+            "ambulance_assigned": 0.5,
             "waiting_ambulance": 0.0,
             "created": 0.0,
         }
     )
 
     assert patient.timestamps["completed"] == 7.0
+    assert patient.timestamps["ambulance_assigned"] == 0.5
 
 
 @pytest.mark.parametrize(
@@ -215,6 +217,7 @@ def test_patient_accepts_equal_timestamps_for_adjacent_events():
         timestamps={
             "created": 1.0,
             "waiting_ambulance": 1.0,
+            "ambulance_assigned": 1.0,
             "ambulance_at_scene": 2.0,
             "picked_up": 2.0,
             "hospital_arrival": 2.0,
@@ -238,6 +241,7 @@ def test_patient_accepts_unallocated_path_without_hospital_events():
         timestamps={
             "created": 0.0,
             "waiting_ambulance": 1.0,
+            "ambulance_assigned": 1.5,
             "ambulance_at_scene": 2.0,
             "picked_up": 3.0,
             "unallocated": 3.0,
@@ -328,6 +332,7 @@ def test_patient_status_transition_allows_the_complete_allocated_path():
     patient.record_timestamp("waiting_ambulance", 0.0)
     patient.set_status("waiting_ambulance")
     patient.assign_ambulance("AMB-01")
+    patient.record_timestamp("ambulance_assigned", 0.5)
     patient.set_status("ambulance_assigned")
     patient.record_timestamp("picked_up", 1.0)
     patient.set_status("picked_up")
@@ -345,6 +350,7 @@ def test_patient_status_transition_allows_the_complete_allocated_path():
 
     assert patient.status == "completed"
     assert patient.assigned_ambulance == "AMB-01"
+    assert patient.timestamps["ambulance_assigned"] == 0.5
     assert patient.assigned_hospital == "H1"
     assert patient.arrival_time == 5.0
     assert patient.timestamps["hospital_arrival"] == 5.0
@@ -355,6 +361,7 @@ def test_patient_status_transition_allows_unallocated_terminal_path():
     patient.record_timestamp("waiting_ambulance", 0.0)
     patient.set_status("waiting_ambulance")
     patient.assign_ambulance("AMB-01")
+    patient.record_timestamp("ambulance_assigned", 1.0)
     patient.set_status("ambulance_assigned")
     patient.record_timestamp("picked_up", 2.0)
     patient.set_status("picked_up")
@@ -362,6 +369,7 @@ def test_patient_status_transition_allows_unallocated_terminal_path():
     patient.mark_unallocated("no_eligible_hospital")
 
     assert patient.status == "unallocated"
+    assert patient.timestamps["ambulance_assigned"] == 1.0
     assert patient.unallocated_reason == "no_eligible_hospital"
 
 
@@ -398,6 +406,7 @@ def test_patient_hospital_assignment_requires_pickup_and_ambulance():
     patient.record_timestamp("waiting_ambulance", 0.0)
     patient.set_status("waiting_ambulance")
     patient.assign_ambulance("AMB-01")
+    patient.record_timestamp("ambulance_assigned", 0.5)
     patient.set_status("ambulance_assigned")
     patient.record_timestamp("picked_up", 1.0)
     patient.set_status("picked_up")
@@ -449,3 +458,95 @@ def test_patient_unallocated_state_requires_reason_and_event_timestamp():
 
     with pytest.raises(ValueError, match="must have an unallocated timestamp"):
         patient.mark_unallocated("no_eligible_hospital")
+
+
+def _waiting_patient(waiting_time=1.0):
+    """Build a patient in the waiting_ambulance state at a known time."""
+    patient = make_valid_patient()
+    patient.record_timestamp("waiting_ambulance", waiting_time)
+    patient.set_status("waiting_ambulance")
+    return patient
+
+
+def test_ambulance_assigned_rejects_missing_assignment_timestamp():
+    patient = _waiting_patient()
+    patient.assign_ambulance("AMB-01")
+
+    with pytest.raises(ValueError, match="requires its event timestamp"):
+        patient.set_status("ambulance_assigned")
+
+    assert patient.status == "waiting_ambulance"
+    assert "ambulance_assigned" not in patient.timestamps
+
+
+def test_ambulance_assigned_rejects_missing_ambulance_identifier():
+    patient = _waiting_patient()
+    patient.record_timestamp("ambulance_assigned", 2.0)
+
+    with pytest.raises(ValueError, match="requires an assigned ambulance"):
+        patient.set_status("ambulance_assigned")
+
+    assert patient.status == "waiting_ambulance"
+    assert patient.assigned_ambulance is None
+
+
+def test_ambulance_assigned_allows_valid_identifier_and_timestamp():
+    patient = _waiting_patient()
+    patient.assign_ambulance("AMB-01")
+    patient.record_timestamp("ambulance_assigned", 2.0)
+    patient.set_status("ambulance_assigned")
+
+    assert patient.status == "ambulance_assigned"
+    assert patient.assigned_ambulance == "AMB-01"
+    assert patient.timestamps["ambulance_assigned"] == 2.0
+
+
+def test_assignment_before_waiting_is_rejected_by_chronology():
+    with pytest.raises(
+        ValueError,
+        match=r"timestamps\['ambulance_assigned'\] cannot be earlier than "
+        r"timestamps\['waiting_ambulance'\]",
+    ):
+        make_valid_patient(
+            timestamps={
+                "created": 0.0,
+                "waiting_ambulance": 5.0,
+                "ambulance_assigned": 4.0,
+            }
+        )
+
+    patient = _waiting_patient(waiting_time=5.0)
+    with pytest.raises(ValueError, match="cannot be earlier than"):
+        patient.record_timestamp("ambulance_assigned", 4.0)
+    assert "ambulance_assigned" not in patient.timestamps
+
+
+def test_assignment_after_scene_arrival_is_rejected_by_chronology():
+    with pytest.raises(
+        ValueError,
+        match=r"timestamps\['ambulance_at_scene'\] cannot be earlier than "
+        r"timestamps\['ambulance_assigned'\]",
+    ):
+        make_valid_patient(
+            timestamps={
+                "created": 0.0,
+                "waiting_ambulance": 0.0,
+                "ambulance_assigned": 3.0,
+                "ambulance_at_scene": 2.0,
+            }
+        )
+
+
+def test_patient_accepts_partial_history_ending_at_assignment():
+    """A horizon may end right after assignment, before scene arrival/pickup."""
+    patient = make_valid_patient(
+        timestamps={
+            "created": 0.0,
+            "waiting_ambulance": 1.0,
+            "ambulance_assigned": 2.0,
+        }
+    )
+
+    assert patient.timestamps["ambulance_assigned"] == 2.0
+    assert "ambulance_at_scene" not in patient.timestamps
+    assert "picked_up" not in patient.timestamps

@@ -5,14 +5,20 @@ What: choose a destination hospital for a picked-up patient.
 Why: the study question compares policies under the same synthetic inputs.
 Course: Chapter 1 (decision rules) and Chapter 7 (scenario comparison).
 
-Eligibility:
+Eligibility (common to all strategies, Task 08.4a):
     capable  = hospital supports the patient's required_service
-    eligible = capable and the hospital is not over its waiting limit
+    eligible = capable and waiting_count < max_waiting (unless limit is None),
+               where waiting_count counts only patients waiting in the triage
+               and treatment queues (in-service patients excluded;
+               max_waiting is queue-only capacity, not M/M/c/K system size)
+    A hospital whose doctors/spaces are all occupied may still be eligible
+    for queue-accepting strategies while waiting capacity remains.
 
 Strategies:
     nearest_eligible  — shortest travel time among eligible hospitals
-    least_loaded      — smallest current load among eligible hospitals
-    nearest_capable   — nearest capable hospital that still has treatment capacity
+    least_loaded      — smallest current_load among eligible hospitals
+    nearest_capable   — nearest eligible hospital with BOTH a free doctor and
+                        a free treatment space right now (immediate pair)
 
 If the filtered set is empty, the patient is unallocated.
 """
@@ -46,24 +52,39 @@ def is_over_waiting_limit(hospital) -> bool:
 
 
 def has_treatment_capacity(hospital) -> bool:
-    """True when at least one treatment space is currently free."""
-    return hospital.occupied_treatment_spaces() < hospital.config.treatment_spaces
+    """True only when a doctor AND a treatment space are both currently free.
+
+    This is nearest_capable's strategy-specific immediate-pair preference,
+    not a common eligibility requirement: a free space alone (no doctor) or
+    a free doctor alone (no space) is not sufficient here.
+    """
+    return (
+        hospital.busy_doctors() < hospital.config.doctors
+        and hospital.occupied_treatment_spaces() < hospital.config.treatment_spaces
+    )
 
 
 def current_load(hospital) -> float:
-    """Load in [0, inf): queues plus busy servers, scaled by configured capacity."""
-    capacity = (
-        hospital.config.triage_staff
-        + hospital.config.doctors
-        + hospital.config.treatment_spaces
-    )
-    busy = (
-        hospital.busy_triage()
-        + hospital.busy_doctors()
-        + hospital.occupied_treatment_spaces()
-        + waiting_count(hospital)
-    )
-    return busy / max(capacity, 1)
+    """Bottleneck resource pressure (Candidate A, docs/SYSTEM_MODEL.md §12).
+
+    Each component is occupied capacity plus waiting demand for one resource,
+    normalized by that resource's own capacity; the load is their maximum.
+    ``busy_doctors()`` and ``occupied_treatment_spaces()`` are used
+    independently (they are equal in valid production snapshots after
+    Task 08.2a, but are distinct resources). This is a snapshot pressure
+    measure, not measured utilization, and is not clamped: it may exceed 1
+    when queued demand pushes a component above capacity.
+    """
+    triage_pressure = (
+        hospital.busy_triage() + hospital.triage_queue_length()
+    ) / hospital.config.triage_staff
+    doctor_pressure = (
+        hospital.busy_doctors() + hospital.treatment_queue_length()
+    ) / hospital.config.doctors
+    space_pressure = (
+        hospital.occupied_treatment_spaces() + hospital.treatment_queue_length()
+    ) / hospital.config.treatment_spaces
+    return max(triage_pressure, doctor_pressure, space_pressure)
 
 
 def eligible_hospitals(hospitals: dict, required_service: str) -> list:
@@ -80,7 +101,6 @@ def allocate_hospital(
     hospitals: dict,
     travel_time_fn,
 ) -> AllocationDecision:
-    capable = [h for h in hospitals.values() if is_capable(h, patient.required_service)]
     if strategy == "nearest_eligible":
         candidates = eligible_hospitals(hospitals, patient.required_service)
         return _nearest(strategy, candidates, travel_time_fn, empty_reason="no_eligible_hospital")
@@ -96,7 +116,14 @@ def allocate_hospital(
             travel_time_fn(chosen),
         )
     if strategy == "nearest_capable":
-        candidates = [h for h in capable if has_treatment_capacity(h)]
+        # Same common eligibility filter first; the free doctor+space pair is
+        # an additional strategy-specific preference, never a substitute for
+        # the waiting-limit check.
+        candidates = [
+            h
+            for h in eligible_hospitals(hospitals, patient.required_service)
+            if has_treatment_capacity(h)
+        ]
         return _nearest(
             strategy,
             candidates,

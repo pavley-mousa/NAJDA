@@ -56,6 +56,9 @@ class SimulationWorld:
         for amb in self.ambulances:
             self.idle_ambulances.put(amb)
         self.waiting_patients: simpy.PriorityStore = simpy.PriorityStore(env)
+        # Monotonic queue-entry sequence used as the FIFO tie-breaker within
+        # each priority rank. It is assigned when a patient enters the queue.
+        self.next_waiting_sequence = 0
 
     def log(self, kind: str, message: str, **kwargs) -> None:
         self.event_log.append(EventRecord(time=self.env.now, kind=kind, message=message, **kwargs))
@@ -100,19 +103,24 @@ def run_simulation(config: SimulationConfig) -> SimulationResult:
             "triage_staff": hospital.config.triage_staff,
         }
 
-    ambulance_stats = [
-        {
-            "ambulance_id": a.ambulance_id,
-            "status": a.status,
-            "x": a.x,
-            "y": a.y,
-            "base_hospital_id": a.config.base_hospital_id,
-            "trips": a.trips,
-            "busy_time": a.busy_time,
-            "utilization": a.busy_time / max(config.horizon_minutes, 1e-9),
-        }
-        for a in world.ambulances
-    ]
+    ambulance_stats = []
+    for a in world.ambulances:
+        effective_busy_time = _effective_busy_time(
+            a, env.now, config.horizon_minutes
+        )
+        ambulance_stats.append(
+            {
+                "ambulance_id": a.ambulance_id,
+                "status": a.status,
+                "x": a.x,
+                "y": a.y,
+                "base_hospital_id": a.config.base_hospital_id,
+                "trips": a.trips,
+                "busy_time": effective_busy_time,
+                "utilization": effective_busy_time
+                / max(config.horizon_minutes, 1e-9),
+            }
+        )
 
     return SimulationResult(
         config=config,
@@ -127,6 +135,25 @@ def run_simulation(config: SimulationConfig) -> SimulationResult:
     )
 
 
+def _effective_busy_time(
+    ambulance: AmbulanceUnit, now: float, horizon_minutes: float
+) -> float:
+    """Busy time including the elapsed part of a trip still under way.
+
+    Completed trips are already accumulated in ``ambulance.busy_time`` by
+    ``_park``; an active trip contributes only its elapsed portion up to the
+    horizon. This reporting calculation never mutates ``busy_time``, so it
+    cannot double-count when statistics are constructed repeatedly.
+    """
+    effective_busy_time = ambulance.busy_time
+    if ambulance.current_trip_started_at is not None:
+        effective_busy_time += max(
+            0.0,
+            min(now, horizon_minutes) - ambulance.current_trip_started_at,
+        )
+    return effective_busy_time
+
+
 def _release_patients(world: SimulationWorld, patients: list[Patient]):
     from config import PRIORITY_RANK
 
@@ -138,27 +165,35 @@ def _release_patients(world: SimulationWorld, patients: list[Patient]):
         last = patient.creation_time
         patient.record_timestamp("waiting_ambulance", world.env.now)
         patient.set_status("waiting_ambulance")
+        sequence_number = world.next_waiting_sequence
+        world.next_waiting_sequence += 1
         yield world.waiting_patients.put(
-            simpy.PriorityItem(PRIORITY_RANK[patient.priority], patient)
+            simpy.PriorityItem(
+                (PRIORITY_RANK[patient.priority], sequence_number), patient
+            )
         )
         world.log("patient_ready", f"{patient.patient_id} waiting for ambulance", patient_id=patient.patient_id)
 
 
 def _dispatcher(world: SimulationWorld):
     while True:
+        # Acquire an ambulance before removing a patient from the priority
+        # queue. While all ambulances are busy, patients remain queued so a
+        # later higher-priority patient can still be selected first.
+        ambulance: AmbulanceUnit = yield world.idle_ambulances.get()
         item = yield world.waiting_patients.get()
         patient: Patient = item.item
-        ambulance: AmbulanceUnit = yield world.idle_ambulances.get()
         world.env.process(_trip(world, ambulance, patient))
 
 
 def _trip(world: SimulationWorld, ambulance: AmbulanceUnit, patient: Patient):
     env = world.env
-    start_busy = env.now
     incident = world.config
 
+    ambulance.current_trip_started_at = env.now
     ambulance.assign_patient(patient.patient_id)
     patient.assign_ambulance(ambulance.ambulance_id)
+    patient.record_timestamp("ambulance_assigned", env.now)
     patient.set_status("ambulance_assigned")
     ambulance.set_status("to_scene")
     world.log(
@@ -203,7 +238,7 @@ def _trip(world: SimulationWorld, ambulance: AmbulanceUnit, patient: Patient):
         home = _home(world, ambulance)
         back = world.travel(ambulance.x, ambulance.y, home.config.x, home.config.y)
         yield env.timeout(back)
-        _park(world, ambulance, home, start_busy)
+        _park(world, ambulance, home)
         return
 
     hospital = world.hospitals[decision.hospital_id]
@@ -227,20 +262,24 @@ def _trip(world: SimulationWorld, ambulance: AmbulanceUnit, patient: Patient):
     home = _home(world, ambulance)
     back = world.travel(ambulance.x, ambulance.y, home.config.x, home.config.y)
     yield env.timeout(back)
-    _park(world, ambulance, home, start_busy)
+    _park(world, ambulance, home)
 
 
 def _home(world: SimulationWorld, ambulance: AmbulanceUnit):
     return world.hospitals[ambulance.config.base_hospital_id]
 
 
-def _park(world: SimulationWorld, ambulance: AmbulanceUnit, home, start_busy: float) -> None:
+def _park(world: SimulationWorld, ambulance: AmbulanceUnit, home) -> None:
     ambulance.x, ambulance.y = home.config.x, home.config.y
     ambulance.clear_patient_assignment()
     ambulance.set_status("idle")
     ambulance.available_time = world.env.now
     ambulance.trips += 1
-    ambulance.busy_time += world.env.now - start_busy
+    # The active-trip start recorded by _trip is the authoritative source for
+    # the completed duration; clearing it prevents any later double-counting.
+    if ambulance.current_trip_started_at is not None:
+        ambulance.busy_time += world.env.now - ambulance.current_trip_started_at
+        ambulance.current_trip_started_at = None
     world.idle_ambulances.put(ambulance)
     world.log(
         "ambulance_idle",

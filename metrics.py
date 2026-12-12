@@ -45,9 +45,9 @@ def waiting_times(result: SimulationResult) -> dict[str, list[float]]:
     amb_wait = []
     for p in patients:
         start = p.timestamps.get("waiting_ambulance")
-        picked = p.timestamps.get("picked_up")
-        if start is not None and picked is not None:
-            amb_wait.append(picked - start)
+        assigned = p.timestamps.get("ambulance_assigned")
+        if start is not None and assigned is not None:
+            amb_wait.append(assigned - start)
     triage_wait = []
     for p in patients:
         a = p.timestamps.get("triage_wait_start")

@@ -26,6 +26,7 @@ VALID_SERVICES = {"trauma", "general", "burns", "pediatric"}
 PATIENT_COMMON_EVENT_ORDER = (
     "created",
     "waiting_ambulance",
+    "ambulance_assigned",
     "ambulance_at_scene",
     "picked_up",
 )
@@ -322,8 +323,11 @@ class Patient:
         # A state change is accepted only when its matching process data exists.
         if new_status == "waiting_ambulance" and "waiting_ambulance" not in self.timestamps:
             raise ValueError("waiting_ambulance status requires its event timestamp.")
-        if new_status == "ambulance_assigned" and self.assigned_ambulance is None:
-            raise ValueError("ambulance_assigned status requires an assigned ambulance.")
+        if new_status == "ambulance_assigned":
+            if self.assigned_ambulance is None:
+                raise ValueError("ambulance_assigned status requires an assigned ambulance.")
+            if "ambulance_assigned" not in self.timestamps:
+                raise ValueError("ambulance_assigned status requires its event timestamp.")
         if new_status == "picked_up":
             if self.assigned_ambulance is None or "picked_up" not in self.timestamps:
                 raise ValueError("picked_up status requires an ambulance and pickup timestamp.")

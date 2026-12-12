@@ -58,6 +58,14 @@ def test_ambulance_patient_assignment_is_cleared_only_after_return():
     assert unit.assigned_patient_id is None
 
 
+def test_new_ambulance_has_no_active_trip():
+    unit = AmbulanceUnit(AmbulanceConfig("AMB-01", "H1", 0.0, 0.0))
+
+    assert unit.current_trip_started_at is None
+    assert unit.busy_time == 0.0
+    assert unit.trips == 0
+
+
 def test_ambulance_rejects_empty_patient_assignment():
     unit = AmbulanceUnit(AmbulanceConfig("AMB-01", "H1", 0.0, 0.0))
 
