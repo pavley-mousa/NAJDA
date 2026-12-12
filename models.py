@@ -416,7 +416,18 @@ class Patient:
 
 @dataclass
 class EventRecord:
-    """One event-log entry generated while the simulation is running."""
+    """One event-log entry generated while the simulation is running.
+
+    Inventory events (Task 09.2) additionally carry optional structured
+    fields: ``item_id`` identifies the stock item; ``order_id`` is the
+    per-(hospital, item) order sequence whose composite identity with
+    ``hospital_id``/``item_id`` pairs an order with its delivery;
+    ``quantity`` is the ordered/delivered amount on inventory_order /
+    inventory_received events; and ``requested_quantity`` /
+    ``fulfilled_quantity`` / ``shortage_quantity`` decompose one
+    inventory_consumed event (requested = fulfilled + shortage). All
+    inventory fields are None on non-inventory events.
+    """
 
     time: float
     kind: str
@@ -424,6 +435,12 @@ class EventRecord:
     patient_id: str | None = None
     hospital_id: str | None = None
     ambulance_id: str | None = None
+    item_id: str | None = None
+    order_id: int | None = None
+    quantity: int | None = None
+    requested_quantity: int | None = None
+    fulfilled_quantity: int | None = None
+    shortage_quantity: int | None = None
 
     def __post_init__(self) -> None:
         # Event time and description are required for a useful chronological log.
@@ -435,3 +452,56 @@ class EventRecord:
         _require_optional_identifier(self.patient_id, "patient_id")
         _require_optional_identifier(self.hospital_id, "hospital_id")
         _require_optional_identifier(self.ambulance_id, "ambulance_id")
+        _require_optional_identifier(self.item_id, "item_id")
+
+        # Inventory quantities, when present, must be real non-negative ints
+        # (booleans are rejected even though bool subclasses int).
+        if self.order_id is not None and (
+            isinstance(self.order_id, bool)
+            or not isinstance(self.order_id, int)
+            or self.order_id < 1
+        ):
+            raise ValueError("order_id must be a positive integer.")
+        for field_name in (
+            "quantity",
+            "requested_quantity",
+            "fulfilled_quantity",
+            "shortage_quantity",
+        ):
+            value = getattr(self, field_name)
+            if value is not None and (
+                isinstance(value, bool) or not isinstance(value, int) or value < 0
+            ):
+                raise ValueError(f"{field_name} must be a non-negative integer.")
+
+        # Kind-specific inventory contracts (Task 09.2 hardening). These
+        # apply only to inventory event kinds; all other EventRecord
+        # construction remains backward compatible with optional fields.
+        if self.kind in ("inventory_order", "inventory_received"):
+            for field_name in ("hospital_id", "item_id", "order_id", "quantity"):
+                if getattr(self, field_name) is None:
+                    raise ValueError(f"{self.kind} event requires {field_name}.")
+            if self.quantity <= 0:
+                raise ValueError("quantity must be positive for inventory events.")
+        elif self.kind == "inventory_consumed":
+            for field_name in (
+                "hospital_id",
+                "item_id",
+                "requested_quantity",
+                "fulfilled_quantity",
+                "shortage_quantity",
+            ):
+                if getattr(self, field_name) is None:
+                    raise ValueError(f"{self.kind} event requires {field_name}.")
+            if self.requested_quantity <= 0:
+                raise ValueError(
+                    "requested_quantity must be positive for inventory_consumed events."
+                )
+            if self.fulfilled_quantity > self.requested_quantity:
+                raise ValueError(
+                    "fulfilled_quantity cannot exceed requested_quantity."
+                )
+            if self.requested_quantity != self.fulfilled_quantity + self.shortage_quantity:
+                raise ValueError(
+                    "requested_quantity must equal fulfilled_quantity + shortage_quantity."
+                )

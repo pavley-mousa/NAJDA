@@ -70,8 +70,13 @@ class HospitalInventory:
         for item in self.items.values():
             item.record(0.0)
 
-    def consume(self, service: str, now: float) -> dict[str, int]:
-        """Consume configured units. Record shortages; treatment still continues."""
+    def consume(self, service: str, now: float, patient_id: str | None = None) -> dict[str, int]:
+        """Consume configured units. Record shortages; treatment still continues.
+
+        Emits exactly one ``inventory_consumed`` event per item with need>0
+        (fully, partially, or completely unfulfilled), carrying requested /
+        fulfilled / shortage quantities so shortages need no separate event.
+        """
         used: dict[str, int] = {}
         for item in self.items.values():
             need = int(item.config.consumption_by_service.get(service, 0))
@@ -84,15 +89,19 @@ class HospitalInventory:
             item.stockout_units += short
             item.record(now)
             used[item.config.item_id] = taken
-            if short > 0:
-                self.event_log.append(
-                    _event(
-                        now,
-                        "inventory_stockout",
-                        f"{self.hospital_id} short {short} of {item.config.item_id}",
-                        hospital_id=self.hospital_id,
-                    )
+            self.event_log.append(
+                _event(
+                    now,
+                    "inventory_consumed",
+                    f"{self.hospital_id} consumed {taken} of {item.config.item_id}",
+                    hospital_id=self.hospital_id,
+                    patient_id=patient_id,
+                    item_id=item.config.item_id,
+                    requested_quantity=need,
+                    fulfilled_quantity=taken,
+                    shortage_quantity=short,
                 )
+            )
         return used
 
     def review_and_order(self, item: InventoryItemState) -> int:
@@ -102,18 +111,28 @@ class HospitalInventory:
         if qi > 0:
             item.on_order += qi
             item.orders_placed += 1
+            # Composite order identity is (hospital_id, item_id, order_id);
+            # order_id reuses the per-item orders_placed sequence (1-based).
+            order_id = item.orders_placed
             self.event_log.append(
                 _event(
                     self.env.now,
                     "inventory_order",
                     f"{self.hospital_id} ordered {qi} of {item.config.item_id}",
                     hospital_id=self.hospital_id,
+                    item_id=item.config.item_id,
+                    order_id=order_id,
+                    quantity=qi,
                 )
             )
-            self.env.process(self._receive(item, qi, item.config.lead_time))
+            self.env.process(
+                self._receive(item, qi, item.config.lead_time, order_id)
+            )
         return qi
 
-    def _receive(self, item: InventoryItemState, quantity: int, lead_time: float):
+    def _receive(
+        self, item: InventoryItemState, quantity: int, lead_time: float, order_id: int
+    ):
         yield self.env.timeout(lead_time)
         item.on_order -= quantity
         item.on_hand += quantity
@@ -124,6 +143,9 @@ class HospitalInventory:
                 "inventory_received",
                 f"{self.hospital_id} received {quantity} of {item.config.item_id}",
                 hospital_id=self.hospital_id,
+                item_id=item.config.item_id,
+                order_id=order_id,
+                quantity=quantity,
             )
         )
 
@@ -148,7 +170,31 @@ class HospitalInventory:
         ]
 
 
-def _event(time: float, kind: str, message: str, hospital_id: str | None = None):
+def _event(
+    time: float,
+    kind: str,
+    message: str,
+    hospital_id: str | None = None,
+    patient_id: str | None = None,
+    item_id: str | None = None,
+    order_id: int | None = None,
+    quantity: int | None = None,
+    requested_quantity: int | None = None,
+    fulfilled_quantity: int | None = None,
+    shortage_quantity: int | None = None,
+):
     from models import EventRecord
 
-    return EventRecord(time=time, kind=kind, message=message, hospital_id=hospital_id)
+    return EventRecord(
+        time=time,
+        kind=kind,
+        message=message,
+        hospital_id=hospital_id,
+        patient_id=patient_id,
+        item_id=item_id,
+        order_id=order_id,
+        quantity=quantity,
+        requested_quantity=requested_quantity,
+        fulfilled_quantity=fulfilled_quantity,
+        shortage_quantity=shortage_quantity,
+    )

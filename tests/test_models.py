@@ -130,6 +130,146 @@ def test_event_record_requires_kind_and_message():
         EventRecord(0.0, "patient_created", "")
 
 
+def test_event_record_inventory_fields_default_to_none():
+    # Existing positional/keyword construction stays compatible.
+    event = EventRecord(1.0, "dispatch", "AMB-01 dispatched to P-001", "P-001", "H1", "AMB-01")
+
+    assert event.patient_id == "P-001"
+    assert event.item_id is None
+    assert event.order_id is None
+    assert event.quantity is None
+    assert event.requested_quantity is None
+    assert event.fulfilled_quantity is None
+    assert event.shortage_quantity is None
+
+
+def test_event_record_accepts_valid_inventory_fields():
+    event = EventRecord(
+        time=5.0,
+        kind="inventory_order",
+        message="H1 ordered 5 of SUP-DRESSING",
+        hospital_id="H1",
+        item_id="SUP-DRESSING",
+        order_id=1,
+        quantity=5,
+    )
+
+    assert event.item_id == "SUP-DRESSING"
+    assert event.order_id == 1
+    assert event.quantity == 5
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("quantity", -1),
+        ("quantity", 1.5),
+        ("quantity", True),
+        ("requested_quantity", -1),
+        ("fulfilled_quantity", "3"),
+        ("shortage_quantity", 2.5),
+        ("order_id", 0),
+        ("order_id", -1),
+        ("order_id", True),
+        ("order_id", 1.5),
+    ],
+)
+def test_event_record_rejects_invalid_inventory_quantities(field, value):
+    with pytest.raises(ValueError, match=field):
+        EventRecord(
+            0.0, "inventory_consumed", "test event", **{field: value}
+        )
+
+
+def test_event_record_rejects_empty_item_id():
+    with pytest.raises(ValueError, match="item_id"):
+        EventRecord(0.0, "inventory_order", "test event", item_id="  ")
+
+
+@pytest.mark.parametrize("kind", ["inventory_order", "inventory_received"])
+@pytest.mark.parametrize(
+    "missing", ["hospital_id", "item_id", "order_id", "quantity"]
+)
+def test_inventory_order_and_received_events_require_all_fields(kind, missing):
+    fields = {
+        "hospital_id": "H1",
+        "item_id": "SUP-DRESSING",
+        "order_id": 1,
+        "quantity": 5,
+    }
+    del fields[missing]
+    with pytest.raises(ValueError, match=missing):
+        EventRecord(5.0, kind, "test event", **fields)
+
+
+@pytest.mark.parametrize("kind", ["inventory_order", "inventory_received"])
+def test_inventory_order_and_received_require_positive_quantity(kind):
+    with pytest.raises(ValueError, match="quantity"):
+        EventRecord(
+            5.0, kind, "test event",
+            hospital_id="H1", item_id="SUP-DRESSING", order_id=1, quantity=0,
+        )
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "hospital_id",
+        "item_id",
+        "requested_quantity",
+        "fulfilled_quantity",
+        "shortage_quantity",
+    ],
+)
+def test_inventory_consumed_event_requires_all_fields(missing):
+    fields = {
+        "hospital_id": "H1",
+        "item_id": "SUP-DRESSING",
+        "requested_quantity": 3,
+        "fulfilled_quantity": 2,
+        "shortage_quantity": 1,
+    }
+    del fields[missing]
+    with pytest.raises(ValueError, match=missing):
+        EventRecord(1.0, "inventory_consumed", "test event", **fields)
+
+
+def test_inventory_consumed_rejects_zero_requested_quantity():
+    with pytest.raises(ValueError, match="requested_quantity"):
+        EventRecord(
+            1.0, "inventory_consumed", "test event",
+            hospital_id="H1", item_id="SUP-DRESSING",
+            requested_quantity=0, fulfilled_quantity=0, shortage_quantity=0,
+        )
+
+
+def test_inventory_consumed_rejects_fulfilled_above_requested():
+    with pytest.raises(ValueError, match="fulfilled_quantity"):
+        EventRecord(
+            1.0, "inventory_consumed", "test event",
+            hospital_id="H1", item_id="SUP-DRESSING",
+            requested_quantity=2, fulfilled_quantity=3, shortage_quantity=0,
+        )
+
+
+def test_inventory_consumed_rejects_requested_not_equal_fulfilled_plus_shortage():
+    with pytest.raises(ValueError, match="requested_quantity"):
+        EventRecord(
+            1.0, "inventory_consumed", "test event",
+            hospital_id="H1", item_id="SUP-DRESSING",
+            requested_quantity=3, fulfilled_quantity=1, shortage_quantity=1,
+        )
+
+
+def test_inventory_consumed_patient_id_remains_optional():
+    event = EventRecord(
+        1.0, "inventory_consumed", "test event",
+        hospital_id="H1", item_id="SUP-DRESSING",
+        requested_quantity=3, fulfilled_quantity=2, shortage_quantity=1,
+    )
+    assert event.patient_id is None
+
+
 
 def test_patient_arrival_time_cannot_precede_creation_time():
     """A patient cannot arrive at a hospital before entering the simulation."""

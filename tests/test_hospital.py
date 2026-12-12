@@ -338,11 +338,11 @@ def test_exception_during_treatment_releases_both_resources():
     original_consume = hospital.inventory.consume
     calls = {"n": 0}
 
-    def flaky_consume(service, now):
+    def flaky_consume(service, now, patient_id=None):
         calls["n"] += 1
         if calls["n"] == 1:
             raise RuntimeError("injected treatment failure")
-        return original_consume(service, now)
+        return original_consume(service, now, patient_id=patient_id)
 
     hospital.inventory.consume = flaky_consume
 

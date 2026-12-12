@@ -244,7 +244,9 @@ class SimulatedHospital:
             # per occupancy interval, opened by the coordinator at grant).
             self._accumulate_busy()
             patient.record_timestamp("treatment_start", self.env.now)
-            self.inventory.consume(patient.required_service, self.env.now)
+            self.inventory.consume(
+                patient.required_service, self.env.now, patient_id=patient.patient_id
+            )
             treat_time = sample_distribution(service_rng, self.sim_config.treatment_time)
             yield self.env.timeout(max(treat_time, 0.1))
             patient.record_timestamp("treatment_end", self.env.now)
