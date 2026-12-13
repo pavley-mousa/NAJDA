@@ -270,6 +270,44 @@ def test_inventory_consumed_patient_id_remains_optional():
     assert event.patient_id is None
 
 
+@pytest.mark.parametrize("kind", ["inventory_order", "inventory_received"])
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("patient_id", "P-001"),
+        ("ambulance_id", "AMB-01"),
+        ("requested_quantity", 1),
+        ("fulfilled_quantity", 1),
+        ("shortage_quantity", 0),
+    ],
+)
+def test_inventory_order_received_reject_foreign_fields(kind, field, value):
+    with pytest.raises(ValueError, match=field):
+        EventRecord(
+            5.0, kind, "test event",
+            hospital_id="H1", item_id="SUP-DRESSING", order_id=1, quantity=5,
+            **{field: value},
+        )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("order_id", 1),
+        ("quantity", 5),
+        ("ambulance_id", "AMB-01"),
+    ],
+)
+def test_inventory_consumed_rejects_order_and_ambulance_fields(field, value):
+    with pytest.raises(ValueError, match=field):
+        EventRecord(
+            1.0, "inventory_consumed", "test event",
+            hospital_id="H1", item_id="SUP-DRESSING",
+            requested_quantity=3, fulfilled_quantity=2, shortage_quantity=1,
+            **{field: value},
+        )
+
+
 def test_non_inventory_event_with_all_inventory_fields_none_is_accepted():
     event = EventRecord(
         1.0, "dispatch", "AMB-01 dispatched to P-001",

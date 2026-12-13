@@ -79,6 +79,11 @@ def waiting_times(result: SimulationResult) -> dict[str, list[float]]:
             start = report_time if report_time is not None else p.creation_time
             response.append(p.arrival_time - start)
     system = _times(patients, "created", "treatment_end")
+    # Duration boundary: corrupted timestamps must never silently produce
+    # a negative duration observation.
+    for values in (amb_wait, triage_wait, treat_wait, response, system):
+        if any(v < 0 for v in values):
+            raise ValueError("duration samples must be non-negative.")
     return {
         "ambulance_wait": amb_wait,
         "triage_wait": triage_wait,
@@ -106,7 +111,17 @@ def summarise_samples(
     """
     if not samples:
         return MetricSummary(name, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, None, None)
+    # Generic helper: reject non-numeric/boolean/non-finite inputs only.
+    # Negative observations are mathematically legitimate here; duration
+    # non-negativity is enforced at the waiting_times() KPI boundary.
+    for value in samples:
+        if isinstance(value, bool) or not isinstance(
+            value, (int, float, np.integer, np.floating)
+        ):
+            raise ValueError("samples must be numeric values.")
     arr = np.array(samples, dtype=float)
+    if not np.all(np.isfinite(arr)):
+        raise ValueError("samples must be finite numbers.")
     n = len(arr)
     mean = float(arr.mean())
     var = float(arr.var(ddof=1)) if n > 1 else 0.0
@@ -177,11 +192,49 @@ def run_kpis(result: SimulationResult) -> dict:
             stockouts += item["stockout_units"]
     idle_amb = sum(1 for a in result.ambulance_stats if a["status"] == "idle")
     in_transit = sum(1 for p in result.patients if p.status in {"in_transit", "ambulance_assigned", "picked_up"})
-    at_capacity = [
+    # Precise transport-stage counts by timestamp (status alone is not
+    # stage-exact: ambulance_assigned persists through scene arrival until
+    # pickup, and picked_up status is transient within one activation).
+    # Legacy in_transit above remains the status-based union count.
+    patients_to_scene = sum(
+        1
+        for p in result.patients
+        if "ambulance_assigned" in p.timestamps
+        and "ambulance_at_scene" not in p.timestamps
+    )
+    patients_at_scene = sum(
+        1
+        for p in result.patients
+        if "ambulance_at_scene" in p.timestamps
+        and "picked_up" not in p.timestamps
+    )
+    patients_picked_up = sum(1 for p in result.patients if p.status == "picked_up")
+    patients_picked_up_total = sum(1 for p in result.patients if "picked_up" in p.timestamps)
+    patients_to_hospital = sum(1 for p in result.patients if p.status == "in_transit")
+    ambulances_returning = sum(1 for a in result.ambulance_stats if a["status"] == "returning")
+    ambulances_active = sum(1 for a in result.ambulance_stats if a["status"] != "idle")
+    # A hospital is treatment-blocked when its treatment queue is nonempty
+    # and at least one required resource (doctor or space) is unavailable.
+    blocked_by_doctors = [
         hid
         for hid, h in result.hospital_stats.items()
-        if h["available_spaces"] <= 0 and h["treatment_queue"] > 0
+        if h["treatment_queue"] > 0 and h["available_doctors"] <= 0
     ]
+    blocked_by_spaces = [
+        hid
+        for hid, h in result.hospital_stats.items()
+        if h["treatment_queue"] > 0 and h["available_spaces"] <= 0
+    ]
+    # Backlog = any nonempty treatment queue, even if resources are free.
+    treatment_backlog = [
+        hid
+        for hid, h in result.hospital_stats.items()
+        if h["treatment_queue"] > 0
+    ]
+    # Legacy key restored to its published spaces-only meaning (Fix 02):
+    # backlog exists AND no treatment space is available. Doctor-only
+    # blocking is reported separately in hospitals_blocked_by_doctors.
+    at_capacity = blocked_by_spaces
     priority_counts = {"critical": 0, "high": 0, "normal": 0}
     for p in result.patients:
         priority_counts[p.priority] += 1
@@ -215,6 +268,13 @@ def run_kpis(result: SimulationResult) -> dict:
             for p in result.patients
             if "waiting_ambulance" in p.timestamps
             and p.arrival_time is None
+            and p.status not in ("completed", "unallocated")
+        ),
+        "system_time": sum(
+            1
+            for p in result.patients
+            if "waiting_ambulance" in p.timestamps
+            and "treatment_end" not in p.timestamps
             and p.status not in ("completed", "unallocated")
         ),
     }
@@ -262,8 +322,18 @@ def run_kpis(result: SimulationResult) -> dict:
         "censored": censored,
         "queue_lengths": queue_lengths,
         "in_transit": in_transit,
+        "patients_to_scene": patients_to_scene,
+        "patients_at_scene": patients_at_scene,
+        "patients_picked_up": patients_picked_up,
+        "patients_picked_up_total": patients_picked_up_total,
+        "patients_to_hospital": patients_to_hospital,
+        "ambulances_returning": ambulances_returning,
+        "ambulances_active": ambulances_active,
         "available_ambulances": idle_amb,
         "hospitals_at_capacity": at_capacity,
+        "hospitals_blocked_by_doctors": blocked_by_doctors,
+        "hospitals_blocked_by_spaces": blocked_by_spaces,
+        "hospitals_with_treatment_backlog": treatment_backlog,
         "priority_counts": priority_counts,
         "total_stockout_units": stockouts,
         "mean_ambulance_wait": _mean(waits["ambulance_wait"]),

@@ -18,7 +18,7 @@
 | 07 | Incident generation and ambulance dispatch | Implemented; correctness fixes required |
 | 08 | Hospital queues and allocation | Implemented; correctness fixes required |
 | 09 | Inventory and replenishment | Complete |
-| 10 | Metrics and output analysis | Implemented; metric definitions require correction |
+| 10 | Metrics and output analysis | Complete |
 | 11 | Experiments, verification, and validation | Partially implemented |
 | 12 | UI integration with the simulation engine | UI prototype only; integration pending |
 | 13 | Final documentation, report, and presentation | Pending |
@@ -236,7 +236,7 @@ Acceptance checks:
 ## Task 10 — Metrics and Output Analysis
 
 **Course alignment:** Chapter 7  
-**Status:** Implemented; metric definitions require correction
+**Status:** Complete
 
 File:
 - metrics.py

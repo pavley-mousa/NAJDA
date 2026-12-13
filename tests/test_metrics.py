@@ -322,6 +322,7 @@ def test_triage_start_exactly_at_horizon_remains_censored():
         "triage_wait": 1,
         "treatment_wait": 0,
         "response_time": 0,  # both patients already arrived at the hospital
+        "system_time": 2,
     }
     # P0's own triage wait completed at t=0 (sample [0.0]); P1's is censored.
     assert waiting_times(_world_result(world, [first, second]))["triage_wait"] == [0.0]
@@ -507,6 +508,7 @@ def test_censored_ambulance_wait_patient_still_waiting():
         "triage_wait": 0,
         "treatment_wait": 0,
         "response_time": 1,
+        "system_time": 1,
     }
     assert waiting_times(_result([patient]))["ambulance_wait"] == []
 
@@ -609,6 +611,7 @@ def test_not_yet_released_patient_excluded_from_all_censored_counts():
         "triage_wait": 0,
         "treatment_wait": 0,
         "response_time": 0,
+        "system_time": 0,
     }
     _assert_invariants(kpis)
 
@@ -629,6 +632,7 @@ def test_terminal_unallocated_patient_not_response_pending():
         "triage_wait": 0,
         "treatment_wait": 0,
         "response_time": 0,
+        "system_time": 0,
     }
     _assert_invariants(kpis)
 
@@ -742,6 +746,7 @@ def test_mixed_population_censored_counts_overlap_and_samples_unchanged():
         "triage_wait": 2,      # waiting_triage + arrived_waiting_triage
         "treatment_wait": 1,   # waiting_treatment only
         "response_time": 3,    # waiting_amb + travelling + assigned_to_scene
+        "system_time": 7,      # all entered nonterminal patients (no treatment_end)
     }
     # Completed samples unchanged (censored durations never mixed in).
     waits = waiting_times(result)
@@ -774,6 +779,7 @@ def test_horizon_boundary_release_exactly_at_horizon_not_entered():
         "triage_wait": 0,
         "treatment_wait": 0,
         "response_time": 1,
+        "system_time": 1,
     }
     _assert_invariants(kpis)
 
@@ -1033,6 +1039,7 @@ def test_final_queue_lengths_match_independent_reconstruction():
     assert (kpis["entered"], kpis["still_in_system"]) == (2, 2)
     assert kpis["censored"] == {
         "ambulance_wait": 1, "triage_wait": 1, "treatment_wait": 0, "response_time": 1,
+        "system_time": 2,
     }
     assert kpis["mean_ambulance_wait"] == 3.0
     assert kpis["mean_response_time"] == 10.0
@@ -1142,3 +1149,207 @@ def test_queue_exit_strictly_before_horizon_still_removes(stage):
     assert _stage_series(kpis, stage) == [
         (0.0, 0), (2.0, 1), (5.0, 0), (10.0, 0),
     ]
+
+
+# --- Final hardening: system-time censoring, precise transit keys,
+# --- doctor/space bottleneck keys, summary input validation, queue area ----
+
+
+def test_system_time_censored_only_for_entered_nonterminal_without_completion():
+    entered_incomplete = _patient(
+        "OPEN", "treatment",
+        {"created": 0.0, "waiting_ambulance": 0.0, "treatment_start": 5.0},
+    )
+    completed = _patient(
+        "DONE", "completed",
+        {"created": 0.0, "waiting_ambulance": 0.0, "treatment_end": 9.0},
+    )
+    unallocated = _patient(
+        "UNALLOC", "unallocated",
+        {"created": 0.0, "waiting_ambulance": 0.0, "unallocated": 3.0},
+    )
+    future = _patient("FUTURE", "created", {"created": 20.0}, creation_time=20.0)
+
+    kpis = run_kpis(_result([entered_incomplete, completed, unallocated, future]))
+
+    assert kpis["censored"]["system_time"] == 1
+    assert waiting_times(_result([entered_incomplete, completed, unallocated, future]))[
+        "system_time"
+    ] == [9.0]
+
+
+def test_precise_transit_and_ambulance_state_keys():
+    base = {"created": 0.0, "waiting_ambulance": 0.0}
+    patients = [
+        _patient("TO_SCENE", "ambulance_assigned", {**base, "ambulance_assigned": 1.0}),
+        # At the scene (status still ambulance_assigned until pickup):
+        # must NOT count as to_scene under the timestamp-based definition.
+        _patient(
+            "AT_SCENE", "ambulance_assigned",
+            {**base, "ambulance_assigned": 1.0, "ambulance_at_scene": 3.0},
+        ),
+        _patient("PICKED", "picked_up", {**base, "ambulance_assigned": 1.0, "ambulance_at_scene": 2.0, "picked_up": 3.0}),
+        _patient("TO_HOSP", "in_transit", {**base, "ambulance_assigned": 1.0, "ambulance_at_scene": 2.0, "picked_up": 3.0}),
+    ]
+    result = _result(patients)
+    result.ambulance_stats = [
+        {"status": "idle", "utilization": 0.0},
+        {"status": "to_scene", "utilization": 0.5},
+        {"status": "returning", "utilization": 0.25},
+        {"status": "to_hospital", "utilization": 0.75},
+    ]
+    kpis = run_kpis(result)
+
+    assert kpis["patients_to_scene"] == 1  # AT_SCENE excluded (arrived at scene)
+    assert kpis["patients_at_scene"] == 1
+    assert kpis["patients_picked_up"] == 1  # current picked_up status only
+    assert kpis["patients_picked_up_total"] == 2  # cumulative pickup events
+    assert kpis["patients_to_hospital"] == 1
+    # Legacy alias retained: union of assigned/picked_up/in_transit statuses.
+    assert kpis["in_transit"] == 4
+    assert kpis["ambulances_returning"] == 1
+    assert kpis["ambulances_active"] == 3
+    assert kpis["available_ambulances"] == 1
+
+
+def test_hospitals_blocked_by_doctors_and_spaces_separately():
+    def stats(available_doctors, available_spaces, treatment_queue):
+        return {
+            "inventory": [],
+            "available_doctors": available_doctors,
+            "available_spaces": available_spaces,
+            "treatment_queue": treatment_queue,
+        }
+
+    result = _result([])
+    result.hospital_stats = {
+        "DOC_FULL": stats(0, 2, 2),     # doctors saturated, spaces free
+        "SPACE_FULL": stats(2, 0, 1),   # spaces saturated, doctors free
+        "BOTH_FULL": stats(0, 0, 1),    # both saturated
+        "FREE_WITH_QUEUE": stats(1, 1, 1),  # queue exists, resources available
+        "EMPTY_FULL": stats(0, 0, 0),   # resources full but no queue
+    }
+    kpis = run_kpis(result)
+
+    assert kpis["hospitals_blocked_by_doctors"] == ["DOC_FULL", "BOTH_FULL"]
+    assert kpis["hospitals_blocked_by_spaces"] == ["SPACE_FULL", "BOTH_FULL"]
+    # Backlog = any nonempty treatment queue, even with resources available.
+    assert kpis["hospitals_with_treatment_backlog"] == [
+        "DOC_FULL", "SPACE_FULL", "BOTH_FULL", "FREE_WITH_QUEUE",
+    ]
+    # Legacy key restored to its published spaces-only meaning (Fix 02):
+    # DOC_FULL (doctors only) must NOT appear here.
+    assert kpis["hospitals_at_capacity"] == [
+        "SPACE_FULL", "BOTH_FULL",
+    ]
+
+
+def _capacity_kpis(available_doctors, available_spaces, treatment_queue):
+    result = _result([])
+    result.hospital_stats = {
+        "H": {
+            "inventory": [],
+            "available_doctors": available_doctors,
+            "available_spaces": available_spaces,
+            "treatment_queue": treatment_queue,
+        }
+    }
+    return run_kpis(result)
+
+
+def test_hospitals_at_capacity_spaces_only_legacy_case_a():
+    kpis = _capacity_kpis(available_doctors=2, available_spaces=0, treatment_queue=1)
+    assert kpis["hospitals_at_capacity"] == ["H"]
+    assert kpis["hospitals_blocked_by_spaces"] == ["H"]
+    assert kpis["hospitals_blocked_by_doctors"] == []
+    assert kpis["hospitals_with_treatment_backlog"] == ["H"]
+
+
+def test_hospitals_at_capacity_doctors_only_excluded_case_b():
+    kpis = _capacity_kpis(available_doctors=0, available_spaces=2, treatment_queue=1)
+    assert kpis["hospitals_at_capacity"] == []
+    assert kpis["hospitals_blocked_by_doctors"] == ["H"]
+    assert kpis["hospitals_with_treatment_backlog"] == ["H"]
+
+
+def test_hospitals_at_capacity_both_blocked_case_c():
+    kpis = _capacity_kpis(available_doctors=0, available_spaces=0, treatment_queue=1)
+    assert kpis["hospitals_at_capacity"] == ["H"]
+    assert kpis["hospitals_blocked_by_doctors"] == ["H"]
+    assert kpis["hospitals_blocked_by_spaces"] == ["H"]
+    assert kpis["hospitals_with_treatment_backlog"] == ["H"]
+
+
+def test_hospitals_at_capacity_queue_with_free_resources_case_d():
+    kpis = _capacity_kpis(available_doctors=1, available_spaces=1, treatment_queue=2)
+    assert kpis["hospitals_at_capacity"] == []
+    assert kpis["hospitals_blocked_by_doctors"] == []
+    assert kpis["hospitals_blocked_by_spaces"] == []
+    assert kpis["hospitals_with_treatment_backlog"] == ["H"]
+
+
+def test_hospitals_at_capacity_no_queue_case_e():
+    kpis = _capacity_kpis(available_doctors=0, available_spaces=0, treatment_queue=0)
+    assert kpis["hospitals_at_capacity"] == []
+    assert kpis["hospitals_blocked_by_doctors"] == []
+    assert kpis["hospitals_blocked_by_spaces"] == []
+    assert kpis["hospitals_with_treatment_backlog"] == []
+
+
+@pytest.mark.parametrize(
+    "samples,match",
+    [
+        ([float("inf")], "finite"),
+        ([float("nan")], "finite"),
+        ([1.0, float("inf")], "finite"),
+        ([True, 1.0], "numeric"),
+        (["3"], "numeric"),
+    ],
+)
+def test_summarise_samples_rejects_nonfinite_and_nonnumeric_inputs(samples, match):
+    with pytest.raises(ValueError, match=match):
+        summarise_samples("invalid", samples)
+
+
+def test_summarise_samples_preserves_legitimate_negative_observations():
+    # Generic helper: negative values are mathematically valid observations.
+    summary = summarise_samples("signed", [-5.0, 5.0])
+
+    assert summary.mean == 0.0
+    assert summary.variance == pytest.approx(50.0)
+    assert summary.sd == pytest.approx(50.0**0.5)
+    assert (summary.p25, summary.p50, summary.p75) == (-2.5, 0.0, 2.5)
+    assert summary.ci95_low is not None and summary.ci95_high is not None
+
+
+def test_waiting_times_rejects_negative_durations_at_kpi_boundary():
+    # Corrupted timestamps (assigned before waiting) must not silently
+    # produce a negative duration sample.
+    patient = _patient(
+        "NEG", "ambulance_assigned",
+        {"created": 0.0, "waiting_ambulance": 10.0, "ambulance_assigned": 12.0},
+    )
+    patient.timestamps["ambulance_assigned"] = 5.0  # corrupt after construction
+    with pytest.raises(ValueError, match="non-negative"):
+        waiting_times(_result([patient]))
+
+
+def test_queue_area_equals_sum_of_truncated_waits():
+    # Ambulance queue: P1 waits [2,5), P2 waits [4,H), P3 waits [8,9), H=10.
+    # Hand area: (5-2) + (10-4) + (9-8) = 3 + 6 + 1 = 10.
+    patients = [
+        _qpatient("P1", {"created": 0.0, "waiting_ambulance": 2.0, "ambulance_assigned": 5.0}, status="ambulance_assigned"),
+        _qpatient("P2", {"created": 0.0, "waiting_ambulance": 4.0}),
+        _qpatient("P3", {"created": 0.0, "waiting_ambulance": 8.0, "ambulance_assigned": 9.0}, status="ambulance_assigned"),
+    ]
+    kpis = run_kpis(_queue_result(patients, horizon=10.0))
+    series = kpis["queue_lengths"]["ambulance"]
+
+    assert _pts(series) == [
+        (0.0, 0), (2.0, 1), (4.0, 2), (5.0, 1), (8.0, 2), (9.0, 1), (10.0, 1),
+    ]
+    area = sum(
+        point["length"] * (series[i + 1]["time"] - point["time"])
+        for i, point in enumerate(series[:-1])
+    )
+    assert area == (5.0 - 2.0) + (10.0 - 4.0) + (9.0 - 8.0) == 10.0

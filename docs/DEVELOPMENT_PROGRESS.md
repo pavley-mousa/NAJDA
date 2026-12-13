@@ -11,9 +11,9 @@ This is a compact milestone dashboard. The detailed task definitions and accepta
 - [ ] **Milestone 5 — Ambulance simulation.** Existing implementation is present; correctness review remains open.
 - [ ] **Milestone 6 — Hospital queueing simulation.** Existing implementation is present; resource-acquisition review remains open.
 - [ ] **Milestone 7 — Hospital allocation engine.** Existing strategies are present; eligibility and load definitions remain under review.
-- [ ] **Milestone 8 — Inventory simulation.** Existing implementation is present; edge-case review remains open.
+- [x] **Milestone 8 — Inventory simulation.** Periodic-review order-up-to inventory with structured audit-trail events, phase-ordered same-timestamp transitions, and zero-on-hand duration reporting is complete and verified.
 - [ ] **Milestone 9 — Integrate the full SimPy engine.** A runnable engine exists; integration and end-to-end correctness checks remain open.
-- [ ] **Milestone 10 — Metrics and output analysis.** KPI calculations exist; definitions and horizon accounting need correction.
+- [x] **Milestone 10 — Metrics and output analysis.** Population accounting, incident-based response time, censored counts, descriptive within-run statistics (replication inference retained for Task 11), interval utilization, and reconstructed queue-length series are complete and verified.
 - [ ] **Milestone 11 — Experiments, verification, and validation.** Replication and verification examples exist; broader validation remains open.
 - [ ] **Milestone 12 — Build and integrate the React web dashboard.** React + TypeScript is approved as the final frontend, with FastAPI as a thin API over Python/SimPy. The current Streamlit prototype is transitional and will be removed after React feature parity and final tests.
 - [ ] **Milestone 13 — Final testing, documentation, and presentation.** Pending completion of the implementation milestones.
@@ -24,7 +24,7 @@ The project owner approved replacing Streamlit with React + TypeScript for the f
 
 ## Current focus
 
-**Next focus: Task 07 — Incident generation and ambulance dispatch (implemented; correctness fixes remain open)**
+**Next focus: Task 11 — Experiments, verification, and validation (partially implemented; broader validation remains open)**
 
 Execution order: CI → Models/Config → Probability/RNG → Input Modeling → Ambulance/Incident → Hospital Queues/Allocation → Inventory → Metrics → Experiments/Verification → FastAPI → React UI → remove transitional Streamlit → Final QA.
 

@@ -490,6 +490,17 @@ class EventRecord:
             for field_name in ("hospital_id", "item_id", "order_id", "quantity"):
                 if getattr(self, field_name) is None:
                     raise ValueError(f"{self.kind} event requires {field_name}.")
+            for field_name in (
+                "patient_id",
+                "ambulance_id",
+                "requested_quantity",
+                "fulfilled_quantity",
+                "shortage_quantity",
+            ):
+                if getattr(self, field_name) is not None:
+                    raise ValueError(
+                        f"{self.kind} event must not set {field_name}."
+                    )
             if self.quantity <= 0:
                 raise ValueError("quantity must be positive for inventory events.")
         elif self.kind == "inventory_consumed":
@@ -502,6 +513,11 @@ class EventRecord:
             ):
                 if getattr(self, field_name) is None:
                     raise ValueError(f"{self.kind} event requires {field_name}.")
+            for field_name in ("order_id", "quantity", "ambulance_id"):
+                if getattr(self, field_name) is not None:
+                    raise ValueError(
+                        f"{self.kind} event must not set {field_name}."
+                    )
             if self.requested_quantity <= 0:
                 raise ValueError(
                     "requested_quantity must be positive for inventory_consumed events."
