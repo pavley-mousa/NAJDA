@@ -8,6 +8,7 @@ Course: Chapter 7 (output analysis) and Chapter 3 (simple M/M/c check).
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 
 import simpy
@@ -34,13 +35,13 @@ def run_replications(
 ) -> list:
     results = []
     for i in range(replications):
-        cfg = default_config(
-            seed=base.seed + i,
-            patient_count=base.patient_count,
-            fleet_size=len(base.ambulances),
-            horizon_minutes=base.horizon_minutes,
-            allocation_strategy=base.allocation_strategy,
-        )
+        # Preserve the complete base configuration (hospitals, ambulances,
+        # inventory, distributions, incident and movement settings) via a
+        # deep copy; only the seed advances per replication. Deep copying
+        # also isolates nested mutable state between replications and
+        # leaves the caller's base configuration untouched.
+        cfg = copy.deepcopy(base)
+        cfg.seed = base.seed + i
         results.append(run_simulation(cfg))
     return results
 

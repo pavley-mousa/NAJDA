@@ -204,7 +204,14 @@ class HospitalConfig:
     triage_staff: int
     doctors: int
     treatment_spaces: int
-    # Maximum patients waiting across triage and treatment queues; None means unlimited.
+    # Projected pre-treatment capacity cap (Fix 05/05A/05B): maximum number
+    # of patients committed to this hospital from allocation until treatment
+    # admission -- in transit, in either physical waiting queue, or receiving
+    # triage service -- each counted exactly once via an identity-aware
+    # reservation released at treatment start. None means unlimited; 0 means
+    # no patient can be allocated. The historical field name ``max_waiting``
+    # is retained for backward compatibility even though the enforced
+    # projected population is broader than physical queue waiting alone.
     max_waiting: int | None = None
 
     def __post_init__(self) -> None:
@@ -231,7 +238,7 @@ class HospitalConfig:
         _require_integer(self.doctors, "doctors", minimum=1)
         _require_integer(self.treatment_spaces, "treatment_spaces", minimum=1)
 
-        # A zero waiting limit is allowed and means the hospital cannot accept waiting patients.
+        # A zero limit is allowed and means no patient can be allocated (projected cap 0).
         if self.max_waiting is not None:
             _require_integer(self.max_waiting, "max_waiting", minimum=0)
 

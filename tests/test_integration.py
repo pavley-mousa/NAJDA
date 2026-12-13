@@ -1,4 +1,10 @@
-from config import default_config
+from config import (
+    AmbulanceConfig,
+    DistributionSpec,
+    HospitalConfig,
+    SimulationConfig,
+    default_config,
+)
 from experiments import compare_strategies, mmc_verification
 from metrics import run_kpis
 from models import VALID_AMBULANCE_STATUS
@@ -110,4 +116,122 @@ def test_simulation_keeps_cross_module_identifiers_and_states_consistent():
     assert all(
         ambulance["status"] in VALID_AMBULANCE_STATUS
         for ambulance in result.ambulance_stats
+    )
+
+
+def _two_hospital_allocation_config(max_waiting_h1, patient_count=2):
+    # H1 (0,0) and H2 (20,0) equidistant from incident (10,0); speed 10 and
+    # pickup 0 make both scene trips 1 min, so both pickups (and therefore
+    # both allocation decisions) happen at the same timestamp t=1.
+    return SimulationConfig(
+        seed=1,
+        horizon_minutes=60.0,
+        allocation_strategy="nearest_eligible",
+        patient_count=patient_count,
+        ambulance_speed_km_per_min=10.0,
+        pickup_minutes=0.0,
+        incident_x=10.0,
+        incident_y=0.0,
+        arrival_distribution=DistributionSpec("deterministic", {"value": 0.0}),
+        priority_pmf={"critical": 0.0, "high": 0.0, "normal": 1.0},
+        service_pmf={"trauma": 0.0, "general": 1.0, "burns": 0.0, "pediatric": 0.0},
+        triage_time=DistributionSpec("deterministic", {"value": 1.0}),
+        treatment_time=DistributionSpec("deterministic", {"value": 1.0}),
+        travel_noise=DistributionSpec("deterministic", {"value": 1.0}),
+        hospitals=(
+            HospitalConfig(
+                hospital_id="H1", name="H-One", location_id="L1",
+                x=0.0, y=0.0, supported_services=("general",),
+                triage_staff=1, doctors=1, treatment_spaces=1,
+                max_waiting=max_waiting_h1,
+            ),
+            HospitalConfig(
+                hospital_id="H2", name="H-Two", location_id="L2",
+                x=20.0, y=0.0, supported_services=("general",),
+                triage_staff=1, doctors=1, treatment_spaces=1,
+                max_waiting=100,
+            ),
+        ),
+        ambulances=(
+            AmbulanceConfig("AMB-01", "H1", 0.0, 0.0),
+            AmbulanceConfig("AMB-02", "H2", 20.0, 0.0),
+        ),
+        inventory_items=(),
+    )
+
+
+def test_simultaneous_allocations_respect_single_waiting_slot():
+    # Both patients are allocated at t=1 (same timestamp) while neither has
+    # arrived anywhere (arrivals would be t=2). H1 has max_waiting=1: the
+    # first allocation reserves it, so the second must go to H2.
+    result = run_simulation(_two_hospital_allocation_config(max_waiting_h1=1))
+
+    assert [p.assigned_hospital for p in result.patients] == ["H1", "H2"]
+    assert [p.status for p in result.patients] == ["completed", "completed"]
+
+
+def test_unlimited_waiting_capacity_keeps_existing_behavior():
+    # max_waiting=None at H1: both simultaneous allocations may pick H1.
+    result = run_simulation(_two_hospital_allocation_config(max_waiting_h1=None))
+
+    assert [p.assigned_hospital for p in result.patients] == ["H1", "H1"]
+
+
+def test_triage_service_reservation_prevents_treatment_queue_overflow():
+    # Single hospital, max_waiting=1, 1 triage staff/doctor/space.
+    # Timeline (all allocated at t=1, arrivals t=2):
+    #   P1 triage 2-3, treatment 3-13 (doctor busy)
+    #   P2 would triage 3-4 then wait for treatment while P3 waits triage:
+    #   combined physical waiting would be 2 > max_waiting=1 at t=4.
+    # With the reservation retained through triage service, P2/P3 cannot
+    # allocate to H1 at t=1 (P1's slot is already reserved) and are
+    # unallocated instead -- the overflow never occurs.
+    config = SimulationConfig(
+        seed=1,
+        horizon_minutes=60.0,
+        allocation_strategy="nearest_eligible",
+        patient_count=3,
+        ambulance_speed_km_per_min=10.0,
+        pickup_minutes=0.0,
+        incident_x=10.0,
+        incident_y=0.0,
+        arrival_distribution=DistributionSpec("deterministic", {"value": 0.0}),
+        priority_pmf={"critical": 0.0, "high": 0.0, "normal": 1.0},
+        service_pmf={"trauma": 0.0, "general": 1.0, "burns": 0.0, "pediatric": 0.0},
+        triage_time=DistributionSpec("deterministic", {"value": 1.0}),
+        treatment_time=DistributionSpec("deterministic", {"value": 10.0}),
+        travel_noise=DistributionSpec("deterministic", {"value": 1.0}),
+        hospitals=(
+            HospitalConfig(
+                hospital_id="H1", name="Only", location_id="L1",
+                x=0.0, y=0.0, supported_services=("general",),
+                triage_staff=1, doctors=1, treatment_spaces=1, max_waiting=1,
+            ),
+        ),
+        ambulances=tuple(
+            AmbulanceConfig(f"AMB-0{i}", "H1", 0.0, 0.0) for i in (1, 2, 3)
+        ),
+        inventory_items=(),
+    )
+    result = run_simulation(config)
+
+    assert [p.assigned_hospital for p in result.patients] == ["H1", None, None]
+    assert [p.status for p in result.patients] == [
+        "completed", "unallocated", "unallocated",
+    ]
+    # Combined physical waiting (triage + treatment) never exceeds 1.
+    kpis = run_kpis(result)
+    triage = kpis["queue_lengths"]["triage"]["H1"]
+    treatment = kpis["queue_lengths"]["treatment"]["H1"]
+
+    def length_at(series, t):
+        length = 0
+        for point in series:
+            if point["time"] <= t:
+                length = point["length"]
+        return length
+
+    times = sorted({p["time"] for p in triage} | {p["time"] for p in treatment})
+    assert all(
+        length_at(triage, t) + length_at(treatment, t) <= 1 for t in times
     )

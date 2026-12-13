@@ -48,6 +48,12 @@ class SimulatedHospital:
         # one coordinator process, the only issuer of doctor/space requests.
         # Notifications use a buffered Store so a wake-up can never be lost.
         self._treatment_admission_queue: simpy.PriorityStore = simpy.PriorityStore(env)
+        # Patients allocated to this hospital but not yet in treatment
+        # service: each holds a waiting-capacity reservation (Fix 05/05A).
+        # Maps patient_id -> whether the patient is *currently* represented
+        # in a physical queue (triage or admission), so projected capacity
+        # counts every patient exactly once (Fix 05B).
+        self._waiting_reservations: dict[str, bool] = {}
         self._next_treatment_sequence = 0
         self._treatment_wakeup: simpy.Store = simpy.Store(env)
         env.process(self._treatment_coordinator())
@@ -75,6 +81,45 @@ class SimulatedHospital:
         # Patients waiting in the shared treatment admission queue. They hold
         # neither a doctor nor a space while waiting.
         return len(self._treatment_admission_queue.items)
+
+    def reserved_waiting_count(self) -> int:
+        """Reservations not currently represented in a physical queue.
+
+        Allocation's projected count adds physical queue lengths to this,
+        so a reserved patient counts exactly once at every stage: via the
+        reservation while in transit / triage service, via physical queue
+        membership while waiting for triage or treatment admission.
+        """
+        return sum(1 for physical in self._waiting_reservations.values() if not physical)
+
+    def reserve_waiting_slot(self, patient_id: str) -> bool:
+        """Reserve one projected waiting slot for an allocated patient.
+
+        Succeeds only if the patient is not already reserved and the
+        projected waiting population (physical queues + unrepresented
+        reservations) is below ``max_waiting`` (unlimited when ``None``).
+        """
+        if patient_id in self._waiting_reservations:
+            return False
+        limit = self.config.max_waiting
+        if limit is not None:
+            projected = (
+                self.triage_queue_length()
+                + self.treatment_queue_length()
+                + self.reserved_waiting_count()
+            )
+            if projected >= limit:
+                return False
+        self._waiting_reservations[patient_id] = False
+        return True
+
+    def release_waiting_reservation(self, patient_id: str) -> None:
+        """Idempotently release a patient's waiting reservation."""
+        self._waiting_reservations.pop(patient_id, None)
+
+    def _set_reservation_physical(self, patient_id: str, physical: bool) -> None:
+        if patient_id in self._waiting_reservations:
+            self._waiting_reservations[patient_id] = physical
 
     def busy_triage(self) -> int:
         return self.triage.count
@@ -201,11 +246,21 @@ class SimulatedHospital:
 
         req = self.triage.request(priority=rank)
         patient.record_timestamp("triage_wait_start", self.env.now)
+        # Reservation is retained through triage service (Fix 05A): the
+        # patient will next enter the treatment queue, and releasing here
+        # would let another allocation reuse the slot and overflow
+        # max_waiting when this patient joins the treatment queue. While
+        # physically in the triage queue the reservation is flagged as
+        # represented so projected capacity counts this patient once (05B).
+        self._set_reservation_physical(patient.patient_id, True)
         patient.set_status("triage")
         yield req
         # Grant instant is req.usage_since (set by SimPy at acquisition);
         # busy time accrues from there, never from queueing before it.
         self._active_triage_requests.add(req)
+        # Triage service begins: no longer physically waiting, so the
+        # reservation again represents this patient's single slot (05B).
+        self._set_reservation_physical(patient.patient_id, False)
         self._accumulate_busy()
         try:
             patient.record_timestamp("triage_start", self.env.now)
@@ -216,7 +271,13 @@ class SimulatedHospital:
             # space and a doctor, so the wait includes time spent queueing
             # for either resource (treatment_start - treatment_wait_start).
             patient.record_timestamp("treatment_wait_start", self.env.now)
+            # Physically in the treatment admission queue now: flag the
+            # reservation as represented so it is not counted twice (05B).
+            self._set_reservation_physical(patient.patient_id, True)
             self._accumulate_busy()
+        except BaseException:
+            self.release_waiting_reservation(patient.patient_id)
+            raise
         finally:
             if req.triggered:
                 self._finish_interval(
@@ -244,8 +305,12 @@ class SimulatedHospital:
             # per occupancy interval, opened by the coordinator at grant).
             self._accumulate_busy()
             patient.record_timestamp("treatment_start", self.env.now)
-            self.inventory.consume(
-                patient.required_service, self.env.now, patient_id=patient.patient_id
+            # Treatment admission: the reserved waiting slot converts to
+            # treatment service at this same activation/projected total
+            # drops by one exactly as the patient leaves pre-treatment.
+            self.release_waiting_reservation(patient.patient_id)
+            yield from self.inventory.consume_async(
+                patient.required_service, patient_id=patient.patient_id
             )
             treat_time = sample_distribution(service_rng, self.sim_config.treatment_time)
             yield self.env.timeout(max(treat_time, 0.1))
@@ -274,6 +339,9 @@ class SimulatedHospital:
                 self._active_space_requests, space_req, "busy_time_spaces"
             )
             self.spaces.release(space_req)
+            # Idempotent: already released at treatment_start on the
+            # normal path; covers failures before that point.
+            self.release_waiting_reservation(patient.patient_id)
             self._notify_treatment_coordinator()
 
 

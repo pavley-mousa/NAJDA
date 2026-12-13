@@ -4,15 +4,16 @@ import pytest
 import simpy
 
 from config import PRIORITY_RANK, DistributionSpec, HospitalConfig, default_config
+from allocation import allocate_hospital, projected_waiting_count
 from hospital import SimulatedHospital
 from metrics import waiting_times
 from models import Patient
 from random_generator import RandomStreams
 
 
-def _tiny_hospital(env, doctors=2, spaces=2, triage=1, triage_minutes=None, treatment_minutes=None):
-    cfg = HospitalConfig(
-        hospital_id="H1",
+def _tiny_hospital(env, doctors=2, spaces=2, triage=1, triage_minutes=None, treatment_minutes=None, max_waiting=None, hospital_id="H1", config=None):
+    cfg = config or HospitalConfig(
+        hospital_id=hospital_id,
         name="Test",
         location_id="L",
         x=0,
@@ -21,6 +22,7 @@ def _tiny_hospital(env, doctors=2, spaces=2, triage=1, triage_minutes=None, trea
         triage_staff=triage,
         doctors=doctors,
         treatment_spaces=spaces,
+        max_waiting=max_waiting,
     )
     sim_cfg = default_config()
     if triage_minutes is not None:
@@ -335,16 +337,17 @@ def test_exception_during_treatment_releases_both_resources():
     first = _run_patient(env, hospital, _patient("P1", "normal"))
     second = _run_patient(env, hospital, _patient("P2", "normal"))
 
-    original_consume = hospital.inventory.consume
+    original_consume = hospital.inventory.consume_async
     calls = {"n": 0}
 
-    def flaky_consume(service, now, patient_id=None):
+    def flaky_consume(service, patient_id=None):
         calls["n"] += 1
         if calls["n"] == 1:
             raise RuntimeError("injected treatment failure")
-        return original_consume(service, now, patient_id=patient_id)
+        result = yield from original_consume(service, patient_id=patient_id)
+        return result
 
-    hospital.inventory.consume = flaky_consume
+    hospital.inventory.consume_async = flaky_consume
 
     with pytest.raises(RuntimeError, match="injected"):
         env.run(until=100.0)
@@ -534,3 +537,247 @@ def test_repeated_reporting_does_not_double_count():
         hospital.busy_time_doctors,
         hospital.busy_time_spaces,
     ) == stored_before
+
+
+def test_waiting_slot_reservation_lifecycle():
+    # max_waiting=1: one reservation fills the projected waiting capacity
+    # even though no patient is physically queued yet.
+    env = simpy.Environment()
+    hospital = _tiny_hospital(env, max_waiting=1)
+
+    assert hospital.reserve_waiting_slot("P1") is True
+    assert hospital.reserved_waiting_count() == 1
+    # Duplicate reservation for same patient and second patient both fail.
+    assert hospital.reserve_waiting_slot("P1") is False
+    assert hospital.reserve_waiting_slot("P2") is False
+    assert hospital.reserved_waiting_count() == 1
+    # Release is idempotent (second release is a no-op, never negative).
+    hospital.release_waiting_reservation("P1")
+    hospital.release_waiting_reservation("P1")
+    assert hospital.reserved_waiting_count() == 0
+    assert hospital.reserve_waiting_slot("P2") is True
+    assert hospital.reserved_waiting_count() == 1
+
+
+def test_waiting_slot_reservations_isolated_per_hospital():
+    # Same shared config object, independent reservation state (pattern of
+    # the inventory shared-config isolation test).
+    env = simpy.Environment()
+    shared = HospitalConfig(
+        hospital_id="H1", name="Test", location_id="L", x=0, y=0,
+        supported_services=("general",), triage_staff=1, doctors=1,
+        treatment_spaces=1, max_waiting=1,
+    )
+    h1 = _tiny_hospital(env, config=shared, hospital_id="H1")
+    h2 = _tiny_hospital(env, config=shared, hospital_id="H2")
+
+    assert h1.config is h2.config
+    assert h1.reserve_waiting_slot("P1") is True
+    assert h1.reserved_waiting_count() == 1
+    assert h2.reserved_waiting_count() == 0
+    assert h2.reserve_waiting_slot("P2") is True
+    h1.release_waiting_reservation("P1")
+    assert h1.reserved_waiting_count() == 0
+    assert h2.reserved_waiting_count() == 1
+
+
+def test_exception_during_triage_service_releases_reservation():
+    # Fix 05E-A: a failure inside triage service (after triage_start)
+    # must release the waiting reservation and the triage resource, with
+    # the original exception propagating out of env.run().
+    import hospital as hospital_module
+
+    env = simpy.Environment()
+    hospital = _tiny_hospital(
+        env, max_waiting=10, triage_minutes=2.0, treatment_minutes=10.0
+    )
+    patient = _patient("P1", "normal")
+    assert hospital.reserve_waiting_slot("P1") is True
+    _run_patient(env, hospital, patient)
+
+    original_sample = hospital_module.sample_distribution
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("injected triage failure")
+
+    hospital_module.sample_distribution = boom
+    try:
+        with pytest.raises(RuntimeError, match="injected triage failure"):
+            env.run(until=100.0)
+    finally:
+        hospital_module.sample_distribution = original_sample
+
+    assert patient.timestamps["triage_start"] == 0.0
+    assert "triage_end" not in patient.timestamps
+    assert hospital.reserved_waiting_count() == 0
+    assert hospital.busy_triage() == 0
+    assert hospital.triage.count == 0
+    assert hospital._active_triage_requests == set()
+    # Repeated release is idempotent and cannot drive the count negative.
+    hospital.release_waiting_reservation("P1")
+    assert hospital.reserved_waiting_count() == 0
+
+
+def test_simultaneous_triage_completions_no_double_count_or_overflow():
+    # Fix 05E-B: two triage services (3 staff incl. BLOCKER) complete at
+    # exactly t=2; both patients enter the treatment admission queue while
+    # BLOCKER occupies the only doctor/space [2,12]. max_waiting=2.
+    env = simpy.Environment()
+    hospital = _tiny_hospital(
+        env, doctors=1, spaces=1, triage=3, triage_minutes=2.0,
+        treatment_minutes=10.0, max_waiting=2,
+    )
+    _run_patient(env, hospital, _patient("BLOCKER", "normal"))
+    patients = []
+    for pid in ("P1", "P2"):
+        patient = _patient(pid, "normal")
+        assert hospital.reserve_waiting_slot(pid) is True
+        patients.append(_run_patient(env, hospital, patient))
+
+    env.run(until=5.0)
+    # Both completed triage at t=2 and are physically treatment-queued:
+    # projected = physical 2 + unrepresented reservations 0 = 2 (cap).
+    assert [p.timestamps["treatment_wait_start"] for p in patients] == [2.0, 2.0]
+    assert hospital.treatment_queue_length() == 2
+    assert hospital.reserved_waiting_count() == 0
+    assert projected_waiting_count(hospital) == 2
+    # Cap full: a further allocation is not eligible here.
+    decision = allocate_hospital(
+        "nearest_eligible", SimpleNamespace(required_service="general"),
+        {"H1": hospital}, lambda h: 1.0,
+    )
+    assert decision.hospital_id is None
+
+    env.run(until=100.0)
+    # BLOCKER finishes at 12; P1 (FIFO) treats 12-22, P2 treats 22-32.
+    assert [p.timestamps["treatment_start"] for p in patients] == [12.0, 22.0]
+    assert all(p.status == "completed" for p in patients)
+    assert projected_waiting_count(hospital) == 0
+    assert hospital.treatment_queue_length() == 0
+
+
+def test_reservation_retained_through_triage_service_until_treatment_start():
+    # The reserved slot must survive triage service: releasing it at triage
+    # entry would let a second patient consume the same projected slot and
+    # later overflow max_waiting when the first enters the treatment queue.
+    env = simpy.Environment()
+    hospital = _tiny_hospital(
+        env, max_waiting=10, triage_minutes=2.0, treatment_minutes=10.0
+    )
+    patient = _patient("P1", "normal")
+    assert hospital.reserve_waiting_slot("P1") is True
+    _run_patient(env, hospital, patient)
+
+    env.run(until=1.0)  # mid triage service (triage 0-2)
+    assert patient.timestamps["triage_start"] == 0.0
+    assert hospital.reserved_waiting_count() == 1
+
+    env.run(until=100.0)  # treatment starts at t=2: reservation released
+    assert patient.timestamps["treatment_start"] == 2.0
+    assert hospital.reserved_waiting_count() == 0
+    assert patient.status == "completed"
+
+
+# --- Fix 05B: identity-aware projected waiting accounting --------------------
+# A reserved patient counts exactly once at every lifecycle stage, whether
+# represented by the reservation (transit/triage service) or by physical
+# queue membership (triage queue / treatment admission queue).
+
+
+def test_no_double_count_in_triage_queue():
+    env = simpy.Environment()
+    hospital = _tiny_hospital(
+        env, doctors=1, spaces=1, triage=1, triage_minutes=2.0,
+        treatment_minutes=10.0, max_waiting=2,
+    )
+    _run_patient(env, hospital, _patient("BLOCKER", "normal"))  # triage 0-2
+    patient = _patient("P1", "normal")
+    assert hospital.reserve_waiting_slot("P1") is True
+    _run_patient(env, hospital, patient, delay=1.0)  # triage queue from t=1
+
+    env.run(until=1.5)
+    assert hospital.triage_queue_length() == 1  # physically waiting
+    assert projected_waiting_count(hospital) == 1  # counted once, not twice
+    # Remaining slot is genuinely free: a further allocation is eligible.
+    decision = allocate_hospital(
+        "nearest_eligible", SimpleNamespace(required_service="general"),
+        {"H1": hospital}, lambda h: 1.0,
+    )
+    assert decision.hospital_id == "H1"
+
+
+def test_no_double_count_in_treatment_queue():
+    env = simpy.Environment()
+    hospital = _tiny_hospital(
+        env, doctors=1, spaces=1, triage=2, triage_minutes=2.0,
+        treatment_minutes=10.0, max_waiting=2,
+    )
+    _run_patient(env, hospital, _patient("BLOCKER", "normal"))  # treatment 2-12
+    patient = _patient("P1", "normal")
+    assert hospital.reserve_waiting_slot("P1") is True
+    _run_patient(env, hospital, patient, delay=1.0)  # treatment queue from t=4
+
+    env.run(until=5.0)
+    assert hospital.treatment_queue_length() == 1
+    assert projected_waiting_count(hospital) == 1
+
+
+def test_projected_count_once_through_complete_lifecycle():
+    env = simpy.Environment()
+    hospital = _tiny_hospital(
+        env, doctors=1, spaces=1, triage=1, triage_minutes=2.0,
+        treatment_minutes=10.0, max_waiting=10,
+    )
+    _run_patient(env, hospital, _patient("BLOCKER", "normal"))  # triage 0-2, treat 2-12
+    patient = _patient("P1", "normal")
+    assert hospital.reserve_waiting_slot("P1") is True
+    _run_patient(env, hospital, patient, delay=1.0)  # triage queue from 1
+
+    env.run(until=1.5)  # triage queue (blocker in triage service)
+    assert projected_waiting_count(hospital) == 1
+    env.run(until=2.5)  # P1 triage service [2,4]; blocker in treatment
+    assert projected_waiting_count(hospital) == 1
+    env.run(until=4.5)  # P1 treatment queue (doctor busy until 12)
+    assert projected_waiting_count(hospital) == 1
+    env.run(until=12.5)  # P1 treatment started at 12, reservation released
+    assert patient.timestamps["treatment_start"] == 12.0
+    assert projected_waiting_count(hospital) == 0
+    env.run(until=100.0)
+    assert projected_waiting_count(hospital) == 0
+    assert patient.status == "completed"
+
+
+def test_mixed_reserved_and_unreserved_patients_counted_once_each():
+    env = simpy.Environment()
+    hospital = _tiny_hospital(
+        env, doctors=1, spaces=1, triage=1, triage_minutes=10.0,
+        treatment_minutes=10.0, max_waiting=2,
+    )
+    _run_patient(env, hospital, _patient("BLOCKER", "normal"))  # triage 0-10
+    reserved = _patient("RESERVED", "normal")
+    assert hospital.reserve_waiting_slot("RESERVED") is True
+    _run_patient(env, hospital, reserved, delay=1.0)  # triage queue from 1
+    unreserved = _run_patient(env, hospital, _patient("DIRECT", "normal"), delay=1.0)
+
+    env.run(until=1.5)
+    assert hospital.triage_queue_length() == 2
+    # One slot per patient: reserved (physical) + unreserved (physical) = 2,
+    # and projected capacity is now full for any further allocation.
+    assert projected_waiting_count(hospital) == 2
+    decision = allocate_hospital(
+        "nearest_eligible", SimpleNamespace(required_service="general"),
+        {"H1": hospital}, lambda h: 1.0,
+    )
+    assert decision.hospital_id is None
+
+
+def test_zero_and_unlimited_reservation_capacity():
+    env = simpy.Environment()
+    zero = _tiny_hospital(env, max_waiting=0)
+    assert zero.reserve_waiting_slot("P1") is False
+    assert zero.reserved_waiting_count() == 0
+
+    unlimited = _tiny_hospital(env, max_waiting=None)
+    assert unlimited.reserve_waiting_slot("P1") is True
+    assert unlimited.reserve_waiting_slot("P2") is True
+    assert unlimited.reserved_waiting_count() == 2

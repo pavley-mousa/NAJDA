@@ -225,12 +225,28 @@ def _trip(world: SimulationWorld, ambulance: AmbulanceUnit, patient: Patient):
     decision = allocate_hospital(
         world.config.allocation_strategy, patient, world.hospitals, travel_to
     )
-    if decision.hospital_id is None:
+    # Fix 05: reserve the projected waiting slot atomically in this same
+    # activation (no yield between decision and reservation), so another
+    # allocation at the same timestamp sees this patient as accounted.
+    hospital = (
+        world.hospitals[decision.hospital_id]
+        if decision.hospital_id is not None
+        else None
+    )
+    reserved = hospital is not None and hospital.reserve_waiting_slot(
+        patient.patient_id
+    )
+    if not reserved:
+        reason = (
+            decision.reason
+            if hospital is None
+            else "waiting_capacity_unavailable"
+        )
         patient.record_timestamp("unallocated", env.now)
-        patient.mark_unallocated(decision.reason)
+        patient.mark_unallocated(reason)
         world.log(
             "unallocated",
-            f"{patient.patient_id} unallocated ({decision.reason})",
+            f"{patient.patient_id} unallocated ({reason})",
             patient_id=patient.patient_id,
             ambulance_id=ambulance.ambulance_id,
         )
@@ -241,7 +257,6 @@ def _trip(world: SimulationWorld, ambulance: AmbulanceUnit, patient: Patient):
         _park(world, ambulance, home)
         return
 
-    hospital = world.hospitals[decision.hospital_id]
     patient.assign_hospital(hospital.hospital_id())
     ambulance.set_status("to_hospital")
     patient.set_status("in_transit")

@@ -5,12 +5,17 @@ What: choose a destination hospital for a picked-up patient.
 Why: the study question compares policies under the same synthetic inputs.
 Course: Chapter 1 (decision rules) and Chapter 7 (scenario comparison).
 
-Eligibility (common to all strategies, Task 08.4a):
+Eligibility (common to all strategies, Task 08.4a; projected Fix 05):
     capable  = hospital supports the patient's required_service
-    eligible = capable and waiting_count < max_waiting (unless limit is None),
-               where waiting_count counts only patients waiting in the triage
-               and treatment queues (in-service patients excluded;
-               max_waiting is queue-only capacity, not M/M/c/K system size)
+    eligible = capable and projected_waiting_count < max_waiting (unless limit is None),
+               where projected_waiting_count is the projected pre-treatment
+               population cap: physical waiting (triage + treatment queues,
+               in-service excluded -- the separate ``waiting_count`` used by
+               current_load) plus reservations for allocated patients not
+               yet physically waiting, each patient counted exactly once
+               from allocation until treatment admission. ``max_waiting``
+               is retained for compatibility though broader than physical
+               waiting alone; it is not M/M/c/K total system capacity.
     A hospital whose doctors/spaces are all occupied may still be eligible
     for queue-accepting strategies while waiting capacity remains.
 
@@ -44,11 +49,27 @@ def waiting_count(hospital) -> int:
     return hospital.triage_queue_length() + hospital.treatment_queue_length()
 
 
+def projected_waiting_count(hospital) -> int:
+    """Physical waiting plus allocated-but-not-yet-arrived reservations.
+
+    Reservations make concurrent allocations respect ``max_waiting`` as a
+    projected waiting-population cap: a reservation is held from allocation
+    until treatment admission (covering transit, triage queue/service, and
+    treatment queue), and the reserved count excludes reservations whose
+    patient is already represented in a physical queue (Fix 05B), so each
+    patient contributes exactly one projected slot at every stage.
+    ``current_load`` keeps using the physical ``waiting_count`` only.
+    """
+    reserved = getattr(hospital, "reserved_waiting_count", None)
+    reserved_count = reserved() if callable(reserved) else 0
+    return waiting_count(hospital) + reserved_count
+
+
 def is_over_waiting_limit(hospital) -> bool:
     limit = hospital.config.max_waiting
     if limit is None:
         return False
-    return waiting_count(hospital) >= limit
+    return projected_waiting_count(hospital) >= limit
 
 
 def has_treatment_capacity(hospital) -> bool:
