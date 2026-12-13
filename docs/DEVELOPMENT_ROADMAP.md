@@ -17,7 +17,7 @@
 | 06 | Input modeling | Complete |
 | 07 | Incident generation and ambulance dispatch | Implemented; correctness fixes required |
 | 08 | Hospital queues and allocation | Implemented; correctness fixes required |
-| 09 | Inventory and replenishment | Implemented; edge-case review required |
+| 09 | Inventory and replenishment | Complete |
 | 10 | Metrics and output analysis | Implemented; metric definitions require correction |
 | 11 | Experiments, verification, and validation | Partially implemented |
 | 12 | UI integration with the simulation engine | UI prototype only; integration pending |
@@ -215,7 +215,7 @@ Acceptance checks:
 ## Task 09 — Inventory and Replenishment
 
 **Course alignment:** Chapter 4  
-**Status:** Implemented; edge-case review required
+**Status:** Complete
 
 File:
 - inventory.py

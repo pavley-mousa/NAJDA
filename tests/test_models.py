@@ -270,6 +270,62 @@ def test_inventory_consumed_patient_id_remains_optional():
     assert event.patient_id is None
 
 
+def test_non_inventory_event_with_all_inventory_fields_none_is_accepted():
+    event = EventRecord(
+        1.0, "dispatch", "AMB-01 dispatched to P-001",
+        patient_id="P-001", hospital_id="H1", ambulance_id="AMB-01",
+        item_id=None, order_id=None, quantity=None,
+        requested_quantity=None, fulfilled_quantity=None, shortage_quantity=None,
+    )
+
+    assert event.kind == "dispatch"
+    assert event.item_id is None and event.order_id is None
+    assert event.quantity is None and event.requested_quantity is None
+    assert event.fulfilled_quantity is None and event.shortage_quantity is None
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("item_id", "SUP-DRESSING"),
+        ("order_id", 1),
+        ("quantity", 1),
+        ("requested_quantity", 1),
+        ("fulfilled_quantity", 1),
+        ("shortage_quantity", 0),
+    ],
+)
+def test_non_inventory_event_rejects_each_inventory_metadata_field(field, value):
+    with pytest.raises(ValueError, match=field):
+        EventRecord(
+            1.0, "dispatch", "AMB-01 dispatched to P-001",
+            patient_id="P-001", hospital_id="H1", ambulance_id="AMB-01",
+            **{field: value},
+        )
+
+
+def test_valid_inventory_events_remain_accepted_after_metadata_enforcement():
+    order = EventRecord(
+        5.0, "inventory_order", "H1 ordered 5 of SUP-DRESSING",
+        hospital_id="H1", item_id="SUP-DRESSING", order_id=1, quantity=5,
+    )
+    received = EventRecord(
+        9.0, "inventory_received", "H1 received 5 of SUP-DRESSING",
+        hospital_id="H1", item_id="SUP-DRESSING", order_id=1, quantity=5,
+    )
+    consumed = EventRecord(
+        1.0, "inventory_consumed", "H1 consumed 2 of SUP-DRESSING",
+        patient_id="P-001", hospital_id="H1", item_id="SUP-DRESSING",
+        requested_quantity=3, fulfilled_quantity=2, shortage_quantity=1,
+    )
+
+    assert order.quantity == 5 and order.order_id == 1
+    assert received.quantity == 5 and received.order_id == 1
+    assert consumed.requested_quantity == 3
+    assert consumed.fulfilled_quantity == 2
+    assert consumed.shortage_quantity == 1
+
+
 
 def test_patient_arrival_time_cannot_precede_creation_time():
     """A patient cannot arrive at a hospital before entering the simulation."""

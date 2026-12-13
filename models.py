@@ -414,6 +414,15 @@ class Patient:
         self.arrival_time = arrival_time
 
 
+INVENTORY_METADATA_FIELDS = (
+    "item_id",
+    "order_id",
+    "quantity",
+    "requested_quantity",
+    "fulfilled_quantity",
+    "shortage_quantity",
+)
+
 @dataclass
 class EventRecord:
     """One event-log entry generated while the simulation is running.
@@ -426,7 +435,7 @@ class EventRecord:
     inventory_received events; and ``requested_quantity`` /
     ``fulfilled_quantity`` / ``shortage_quantity`` decompose one
     inventory_consumed event (requested = fulfilled + shortage). All
-    inventory fields are None on non-inventory events.
+    inventory fields must be None on non-inventory events (enforced).
     """
 
     time: float
@@ -505,3 +514,12 @@ class EventRecord:
                 raise ValueError(
                     "requested_quantity must equal fulfilled_quantity + shortage_quantity."
                 )
+        else:
+            # Inventory metadata belongs only to inventory event kinds;
+            # hospital_id/patient_id remain shared across event types.
+            for field_name in INVENTORY_METADATA_FIELDS:
+                if getattr(self, field_name) is not None:
+                    raise ValueError(
+                        f"Inventory metadata field {field_name} is not allowed "
+                        f"for non-inventory event kind {self.kind!r}."
+                    )
