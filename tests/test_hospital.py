@@ -781,3 +781,84 @@ def test_zero_and_unlimited_reservation_capacity():
     assert unlimited.reserve_waiting_slot("P1") is True
     assert unlimited.reserve_waiting_slot("P2") is True
     assert unlimited.reserved_waiting_count() == 2
+
+
+def test_simultaneous_treatment_completions_admit_waiters_deterministically():
+    # Fix 08: P0/P1 treatment [2,12] on D=2/S=2; P2/P3 triage [0,2] then
+    # treatment queue from t=2. Both completions at t=12 admit P2 then P3
+    # (FIFO) at exactly t=12; capacities never exceeded at any checkpoint.
+    env = simpy.Environment()
+    hospital = _tiny_hospital(
+        env, doctors=2, spaces=2, triage=2, triage_minutes=2.0, treatment_minutes=10.0
+    )
+    first = [_run_patient(env, hospital, _patient(f"P{i}", "normal")) for i in (0, 1)]
+    waiting = [_run_patient(env, hospital, _patient(f"P{i}", "normal")) for i in (2, 3)]
+
+    env.run(until=11.0)
+    assert hospital.busy_doctors() == 2
+    assert hospital.occupied_treatment_spaces() == 2
+    assert hospital.treatment_queue_length() == 2
+    assert all("treatment_start" not in p.timestamps for p in waiting)
+
+    env.run(until=13.0)
+    assert [p.timestamps["treatment_start"] for p in waiting] == [12.0, 12.0]
+    assert hospital.busy_doctors() == 2
+    assert hospital.occupied_treatment_spaces() == 2
+    assert hospital.treatment_queue_length() == 0
+
+    env.run(until=100.0)
+    assert all(p.status == "completed" for p in first + waiting)
+    # Each patient treated exactly once: intervals partition [2,22] per unit.
+    util = hospital.utilization(22.0)
+    assert util["doctors"] == pytest.approx(40.0 / (2 * 22.0))
+    assert util["spaces"] == pytest.approx(40.0 / (2 * 22.0))
+    assert util["triage"] == pytest.approx(8.0 / (2 * 22.0))
+
+
+def test_asymmetric_doctor_space_busy_numerators_independent():
+    # D=3, S=1, T=1: one patient triage [0,2], treatment [2,12].
+    # Doctor busy = 10 over capacity 3; space busy = 10 over capacity 1.
+    env = simpy.Environment()
+    hospital = _tiny_hospital(
+        env, doctors=3, spaces=1, triage=1, triage_minutes=2.0, treatment_minutes=10.0
+    )
+    patient = _run_patient(env, hospital, _patient("P1", "normal"))
+    env.run(until=13.0)
+
+    util = hospital.utilization(13.0)
+    assert patient.status == "completed"
+    assert util["doctors"] == pytest.approx(10.0 / (3 * 13.0))
+    assert util["spaces"] == pytest.approx(10.0 / (1 * 13.0))
+    assert util["triage"] == pytest.approx(2.0 / (1 * 13.0))
+    assert all(0.0 <= v <= 1.0 for v in util.values())
+
+
+def test_hospital_utilization_reconstructed_from_patient_timestamps():
+    # Independent oracle over a real run_simulation: per hospital, sum
+    # [treatment_start, min(treatment_end, H)) over patients assigned to
+    # that hospital and compare with utilization * capacity * H.
+    from config import default_config
+    from simulation import run_simulation
+
+    config = default_config(seed=5, patient_count=18, fleet_size=5, horizon_minutes=120.0)
+    result = run_simulation(config)
+    horizon = config.horizon_minutes
+
+    for hid, stats in result.hospital_stats.items():
+        cap = next(h for h in config.hospitals if h.hospital_id == hid)
+        doctor_busy = 0.0
+        for p in result.patients:
+            if p.assigned_hospital != hid or "treatment_start" not in p.timestamps:
+                continue
+            end = min(p.timestamps.get("treatment_end", horizon), horizon)
+            doctor_busy += max(0.0, end - p.timestamps["treatment_start"])
+        assert stats["utilization"]["doctors"] == pytest.approx(
+            doctor_busy / (cap.doctors * horizon), abs=1e-9
+        )
+        # Spaces are acquired/released together with doctors (08.2a), so
+        # the numerators coincide; denominators differ by capacity.
+        assert stats["utilization"]["spaces"] == pytest.approx(
+            doctor_busy / (cap.treatment_spaces * horizon), abs=1e-9
+        )
+        assert 0.0 <= stats["utilization"]["doctors"] <= 1.0
+        assert 0.0 <= stats["utilization"]["spaces"] <= 1.0

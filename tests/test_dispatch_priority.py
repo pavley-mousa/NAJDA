@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 import simpy
 
 from config import DistributionSpec, default_config
@@ -226,3 +227,96 @@ def test_run_simulation_startup_compatibility():
     assert len(result.patients) == 12
     assert len(result.ambulance_stats) == 3
     assert any(event.kind == "dispatch" for event in result.event_log)
+
+
+def _dispatch_assignments(world):
+    return [
+        (event.time, event.patient_id, event.ambulance_id)
+        for event in world.event_log
+        if event.kind == "dispatch"
+    ]
+
+
+def test_multiple_ambulances_available_simultaneously_priority_order():
+    # Both ambulances are returned at exactly t=10 (AMB-02's return process
+    # spawned first). Queued: normal (t=0), critical (t=1), high (t=2).
+    # Assignments at t=10 must be critical->first returned, high->second,
+    # normal still waiting; no ambulance or patient assigned twice.
+    env, world = _make_world(fleet_size=2)
+    amb1, amb2 = world.ambulances
+    for amb in (amb1, amb2):
+        world.idle_ambulances.items.remove(amb)
+    normal = _patient("NORMAL", "normal", 0.0)
+    critical = _patient("CRITICAL", "critical", 1.0)
+    high = _patient("HIGH", "high", 2.0)
+
+    _start_release_and_dispatcher(env, world, [normal, critical, high])
+
+    def return_at(amb):
+        yield env.timeout(10.0)
+        world.idle_ambulances.put(amb)
+
+    env.process(return_at(amb2))
+    env.process(return_at(amb1))
+    env.run(until=11.0)
+
+    assert _dispatch_assignments(world) == [
+        (10.0, "CRITICAL", amb2.ambulance_id),
+        (10.0, "HIGH", amb1.ambulance_id),
+    ]
+    assert critical.assigned_ambulance == amb2.ambulance_id
+    assert high.assigned_ambulance == amb1.ambulance_id
+    assert amb2.assigned_patient_id == "CRITICAL"
+    assert amb1.assigned_patient_id == "HIGH"
+    assert normal.assigned_ambulance is None
+    assert normal.status == "waiting_ambulance"
+
+
+def test_higher_priority_arrival_at_return_timestamp_wins():
+    # Parametrized over spawn order: the critical patient is created (and
+    # released) at exactly t=10, the same instant the only ambulance is
+    # returned. Either process creation order must dispatch CRITICAL at
+    # t=10 ahead of the long-waiting NORMAL -- never NORMAL first.
+    for return_first in (False, True):
+        env, world = _make_world(fleet_size=1)
+        ambulance = _hold_first_ambulance(world)
+        normal = _patient("NORMAL", "normal", 0.0)
+        critical = _patient("CRITICAL", "critical", 10.0)
+
+        def return_at():
+            yield env.timeout(10.0)
+            world.idle_ambulances.put(ambulance)
+
+        if return_first:
+            env.process(return_at())
+            env.process(_release_patients(world, [normal, critical]))
+            env.process(_dispatcher(world))
+        else:
+            _start_release_and_dispatcher(env, world, [normal, critical])
+            env.process(return_at())
+        env.run(until=11.0)
+
+        assert _dispatch_assignments(world) == [
+            (10.0, "CRITICAL", ambulance.ambulance_id)
+        ], f"return_first={return_first}"
+        assert critical.assigned_ambulance == ambulance.ambulance_id
+        assert normal.assigned_ambulance is None
+        assert normal.status == "waiting_ambulance"
+
+
+def test_dispatch_order_reproducible_across_repeated_runs():
+    config = default_config(
+        seed=3, patient_count=12, fleet_size=3, horizon_minutes=60.0
+    )
+    runs = [run_simulation(config) for _ in range(2)]
+
+    sequences = [
+        [
+            (e.time, e.patient_id, e.ambulance_id)
+            for e in result.event_log
+            if e.kind == "dispatch"
+        ]
+        for result in runs
+    ]
+    assert sequences[0]
+    assert sequences[0] == sequences[1]

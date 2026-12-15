@@ -12,9 +12,9 @@ It models synthetic patient generation, ambulance dispatch and transport, hospit
 
 - Initial project scope and conceptual model are documented.
 - A SimPy simulation engine and automated test suite are present.
-- A four-screen Streamlit prototype exists as a temporary migration reference; the approved final dashboard will use React + TypeScript with FastAPI.
-- **The UI is not yet connected to the SimPy engine.** Dashboard figures and the schematic map are demonstration data, not simulation results.
-- Core code review and metric correctness improvements remain in progress.
+- A FastAPI backend (`api/`, see [docs/API.md](docs/API.md)) exposes the engine over HTTP, and the final React + TypeScript dashboard (`frontend/`) is connected to it: pressing **Run Simulation** executes a real engine run and every page switches from the labelled DEMO fixture to the live result.
+- The former Streamlit prototype reached full parity in React and was removed under the final documentation task (Task 13); React + FastAPI is the only supported application.
+- Final visual acceptance against the approved reference (`docs/NAJDA Emergency Response Dashboard.png`) is documented in `frontend/screenshots/visual-acceptance/VISUAL_ACCEPTANCE.md`.
 
 See [development progress](docs/DEVELOPMENT_PROGRESS.md) for the current milestone and [the development roadmap](docs/DEVELOPMENT_ROADMAP.md) for detailed tasks and acceptance checks.
 
@@ -42,11 +42,9 @@ See [PROJECT_SCOPE.md](docs/PROJECT_SCOPE.md) for project objectives and boundar
 - SimPy
 - NumPy and SciPy
 - Pandas
-- Matplotlib and Plotly
-- FastAPI (planned API layer)
-- React + TypeScript (approved frontend; implementation pending)
-- Recharts and Leaflet (planned visualization libraries)
-- Streamlit (temporary prototype only; removal follows successful React migration)
+- Matplotlib
+- FastAPI + Uvicorn (API layer in `api/`)
+- React + TypeScript + Vite (final frontend in `frontend/`; hand-rolled SVG charts and schematic map, no chart/map libraries)
 - Pytest
 
 ## Repository structure
@@ -59,9 +57,8 @@ NAJDA/
 │   ├── DEVELOPMENT_PROGRESS.md
 │   └── DEVELOPMENT_ROADMAP.md
 ├── tests/
-├── ui/
-│   ├── ui_app.py
-│   └── README.md
+├── api/                  (FastAPI service)
+├── frontend/             (React + TypeScript dashboard)
 ├── config.py
 ├── models.py
 ├── probability.py
@@ -125,15 +122,23 @@ A green check means the configured automated checks passed for that commit. It d
 python -m pytest -v
 ~~~
 
-## Current UI and planned web application
+## Run the web application
 
-The existing Streamlit prototype can still be opened during the migration:
+Backend (from the repository root):
 
 ~~~powershell
-streamlit run ui/ui_app.py
+uvicorn api.main:app --port 8000
 ~~~
 
-It uses synthetic demonstration values and a schematic map; do not interpret these as live hospital or ambulance data. The approved final frontend is React + TypeScript, served through a small FastAPI integration layer. Frontend setup and run commands will be added when the `frontend/` application is created. Streamlit will be removed only after the React dashboard has feature parity, is connected to the real simulation engine, and passes the final checks.
+Frontend (second terminal):
+
+~~~powershell
+cd frontend
+npm install
+npm run dev
+~~~
+
+Open http://localhost:5173. The Simulation & Results page starts on a clearly labelled DEMO fixture captured from a real engine run; pressing **Run Simulation** executes a genuine simulation through the FastAPI backend and replaces the fixture on all pages. The map is a schematic coordinate view of synthetic positions — not geographic/GPS data — and nothing in the dashboard controls real-world operations. See [docs/API.md](docs/API.md) for endpoints and `frontend/README.md` for frontend details.
 
 ## Responsible use and limitations
 

@@ -14,17 +14,17 @@ This is a compact milestone dashboard. The detailed task definitions and accepta
 - [x] **Milestone 8 — Inventory simulation.** Periodic-review order-up-to inventory with structured audit-trail events, phase-ordered same-timestamp transitions, and zero-on-hand duration reporting is complete and verified.
 - [ ] **Milestone 9 — Integrate the full SimPy engine.** A runnable engine exists; integration and end-to-end correctness checks remain open.
 - [x] **Milestone 10 — Metrics and output analysis.** Population accounting, incident-based response time, censored counts, descriptive within-run statistics (replication inference retained for Task 11), interval utilization, and reconstructed queue-length series are complete and verified.
-- [ ] **Milestone 11 — Experiments, verification, and validation.** Replication and verification examples exist; broader validation remains open.
-- [ ] **Milestone 12 — Build and integrate the React web dashboard.** React + TypeScript is approved as the final frontend, with FastAPI as a thin API over Python/SimPy. The current Streamlit prototype is transitional and will be removed after React feature parity and final tests.
-- [ ] **Milestone 13 — Final testing, documentation, and presentation.** Pending completion of the implementation milestones.
+- [x] **Milestone 11 — Experiments, verification, and validation.** Configuration-preserving independent replications, strategy comparison with optional complete base configuration, replication-level Student-t inference, and warm-up-aware M/M/1 + M/M/c (Erlang-C) validation are complete and verified.
+- [x] **Milestone 12 — Build and integrate the React web dashboard.** Task 12A FastAPI backend (`api/`, see `docs/API.md`) and Task 12B/12C React + TypeScript frontend (`frontend/`) are complete: five pages run real engine simulations through the API (DEMO fixture → live result), and the final visual acceptance gate against `docs/NAJDA Emergency Response Dashboard.png` passed (`frontend/screenshots/visual-acceptance/VISUAL_ACCEPTANCE.md`). Streamlit reached full parity and is being removed under Task 13.
+- [ ] **Milestone 13 — Final testing, documentation, and presentation.** In progress: documentation reconciliation done, Streamlit removed after verified parity, academic report and presentation drafted; final results figures still to generate.
 
 ## Accepted frontend decision
 
-The project owner approved replacing Streamlit with React + TypeScript for the final dashboard. FastAPI will connect the frontend to the existing Python/SimPy engine. Keep the Streamlit prototype temporarily as a visual reference; do not remove it until React feature parity, API integration, and final checks pass.
+The project owner approved replacing Streamlit with React + TypeScript for the final dashboard. FastAPI connects the frontend to the existing Python/SimPy engine. React reached full feature parity with the Streamlit prototype (same four screens plus About, API-connected), API integration and final frontend checks pass, and the visual acceptance gate is complete (`frontend/screenshots/visual-acceptance/`), so the Streamlit prototype and its dependencies (`streamlit`, `plotly`) are removed under Task 13.
 
 ## Current focus
 
-**Next focus: Task 11 — Experiments, verification, and validation (partially implemented; broader validation remains open)**
+**Next focus: Task 13 — final documentation, Streamlit removal, academic report, and presentation**
 
 Execution order: CI → Models/Config → Probability/RNG → Input Modeling → Ambulance/Incident → Hospital Queues/Allocation → Inventory → Metrics → Experiments/Verification → FastAPI → React UI → remove transitional Streamlit → Final QA.
 

@@ -198,3 +198,82 @@ def test_repeated_reporting_does_not_mutate_stored_busy_time():
     for _ in range(3):
         assert _effective_busy_time(unit, now=100.0, horizon_minutes=100.0) == 22.2
     assert unit.busy_time == 22.2
+
+
+def test_trip_completing_exactly_at_horizon_counts_elapsed_without_park():
+    # Park timeout is scheduled at exactly H=22.2: exclusive horizon means
+    # _park never runs (trips stays 0, still returning), yet busy time is
+    # the full elapsed interval [0, 22.2] measured to H.
+    result = run_simulation(_config(horizon=22.2))
+    stat = _stat(result)
+    patient = result.patients[0]
+
+    assert patient.arrival_time == 22.0
+    assert patient.timestamps["picked_up"] == 12.0
+    assert stat["status"] == "returning"
+    assert stat["trips"] == 0
+    assert stat["busy_time"] == pytest.approx(22.2)
+    assert stat["utilization"] == pytest.approx(1.0)
+
+
+def test_utilization_reconstructed_independently_from_dispatch_events():
+    from collections import defaultdict
+
+    from config import default_config
+    from metrics import run_kpis, waiting_times
+
+    config = default_config(seed=5, patient_count=18, fleet_size=5, horizon_minutes=120.0)
+    result = run_simulation(config)
+    horizon = config.horizon_minutes
+
+    # Independent oracle: pair each dispatch event with the next return
+    # (ambulance_idle) event for the same ambulance; an unpaired dispatch
+    # is unfinished and clips at H. No metrics/simulation helper is reused.
+    dispatches = defaultdict(list)
+    returns = defaultdict(list)
+    for event in result.event_log:
+        if event.kind == "dispatch":
+            dispatches[event.ambulance_id].append(event.time)
+        elif event.kind == "ambulance_idle":
+            returns[event.ambulance_id].append(event.time)
+
+    total_busy = 0.0
+    for stat in result.ambulance_stats:
+        amb = stat["ambulance_id"]
+        pending_returns = list(returns[amb])
+        busy = 0.0
+        for start in dispatches[amb]:
+            end = pending_returns.pop(0) if pending_returns else horizon
+            busy += max(0.0, min(end, horizon) - start)
+        assert stat["busy_time"] == pytest.approx(busy, abs=1e-9)
+        assert stat["utilization"] == pytest.approx(busy / horizon)
+        assert 0.0 <= stat["utilization"] <= 1.0
+        total_busy += busy
+    assert run_kpis(result)["mean_ambulance_util"] == pytest.approx(
+        total_busy / (len(result.ambulance_stats) * horizon)
+    )
+
+    # Independent ambulance-wait reconstruction from raw timestamps.
+    expected_waits = [
+        p.timestamps["ambulance_assigned"] - p.timestamps["waiting_ambulance"]
+        for p in result.patients
+        if "waiting_ambulance" in p.timestamps and "ambulance_assigned" in p.timestamps
+    ]
+    assert waiting_times(result)["ambulance_wait"] == expected_waits
+    assert expected_waits  # non-vacuous over this scenario
+
+
+def test_no_dispatch_before_horizon_all_idle_zero_utilization():
+    # Incident reported at t=100, horizon 10: the sole patient is generated
+    # but never released; the ambulance never dispatches.
+    config = _config(horizon=10.0)
+    config.incident_report_time = 100.0
+    result = run_simulation(config)
+    stat = _stat(result)
+
+    assert result.patients[0].status == "created"
+    assert "waiting_ambulance" not in result.patients[0].timestamps
+    assert stat["status"] == "idle"
+    assert stat["trips"] == 0
+    assert stat["busy_time"] == 0.0
+    assert stat["utilization"] == 0.0

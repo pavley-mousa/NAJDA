@@ -91,7 +91,7 @@ All configurable parameters should be defined centrally rather than repeated as 
 - Inventory consumption and replenishment.
 - Reproducible experiments and statistical output analysis.
 - Automated tests and documented model assumptions.
-- A Streamlit interface that displays actual simulation results.
+- A React + TypeScript interface (backed by the FastAPI layer in `api/`) that displays actual simulation results.
 - A technical report and presentation suitable for academic assessment.
 
 ## 8. Success Criteria

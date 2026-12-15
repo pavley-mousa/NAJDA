@@ -19,7 +19,7 @@
 | 08 | Hospital queues and allocation | Implemented; correctness fixes required |
 | 09 | Inventory and replenishment | Complete |
 | 10 | Metrics and output analysis | Complete |
-| 11 | Experiments, verification, and validation | Partially implemented |
+| 11 | Experiments, verification, and validation | Complete |
 | 12 | UI integration with the simulation engine | UI prototype only; integration pending |
 | 13 | Final documentation, report, and presentation | Pending |
 
@@ -261,7 +261,7 @@ Acceptance checks:
 ## Task 11 — Experiments, Verification, and Validation
 
 **Course alignment:** Chapters 1, 3, and 7  
-**Status:** Partially implemented
+**Status:** Complete
 
 Files:
 - experiments.py
@@ -284,18 +284,18 @@ Acceptance checks:
 ## Task 12 — React Web Dashboard and FastAPI Integration
 
 **Course alignment:** Demonstration and reporting layer  
-**Status:** React replacement approved; current Streamlit prototype is transitional
+**Status:** Complete — Task 12A FastAPI backend (`api/`, see `docs/API.md`), Task 12B React frontend, and Task 12C API integration are implemented and verified; the final visual acceptance gate against the approved reference passed (see `frontend/screenshots/visual-acceptance/VISUAL_ACCEPTANCE.md`). The frontend is frozen.
 
 Files:
-- Existing transition reference: `ui/ui_app.py`
-- Planned frontend root: `frontend/` (create when this task begins)
-- Planned API service: a small FastAPI module (create when the API contract is ready)
+- Former transition reference: `ui/ui_app.py` (removed under Task 13 after parity)
+- Frontend root: `frontend/`
+- API service: `api/` (FastAPI over the existing engine; no simulation logic in the API layer)
 
 Technology decision:
 - React + TypeScript is the approved final frontend.
 - FastAPI is the thin HTTP integration layer.
 - Python + SimPy remains the only simulation engine and source of simulation results.
-- Streamlit is retained only as a temporary working reference during migration. Remove it only after React feature parity, API integration, and final tests pass.
+- Streamlit was retained only as a temporary working reference during migration and removed in Task 13 after React feature parity, API integration, and final tests passed.
 
 Work:
 - Reproduce the approved NAJDA visual reference across Command Center, Live Operations Map, Hospital Network, and Simulation & Results.
@@ -320,7 +320,7 @@ Acceptance checks:
 ## Task 13 — Final Documentation and Submission
 
 **Course alignment:** Final academic delivery  
-**Status:** Pending
+**Status:** In progress — documentation reconciliation done; Streamlit parity verified and the prototype removed (post-removal verification passed); academic report and presentation drafted, results figures still to generate.
 
 Deliverables:
 - Update README with accurate project status and run instructions.
@@ -351,7 +351,7 @@ Acceptance checks:
 
 ## Accepted technology decision
 
-The project owner approved replacing the final Streamlit dashboard with a React + TypeScript web application. FastAPI will provide a thin API over the existing Python/SimPy engine. This changes only the presentation/integration technology; it does not change the seven academic simulation topics or move simulation calculations into JavaScript. The current Streamlit prototype remains temporarily available during migration and is removed only after React has full feature parity and passes the required tests.
+The project owner approved replacing the final Streamlit dashboard with a React + TypeScript web application. FastAPI provides a thin API over the existing Python/SimPy engine. This changes only the presentation/integration technology; it does not change the seven academic simulation topics or move simulation calculations into JavaScript. The Streamlit prototype was kept only as a temporary migration reference and was removed in Task 13 after React reached full feature parity and passed the required tests.
 
 ## Prioritized implementation order
 
@@ -378,7 +378,7 @@ This is the execution order based on technical dependencies. Keep the task IDs b
 1. Work on one focused task at a time. A task is not complete because its code exists; it is complete only when its acceptance checks and relevant tests pass.
 2. Keep changes small and reviewable. Use descriptive variable names and comments that explain meaningful logic, not comments that merely repeat the code.
 3. Do not create a second simulation engine in JavaScript. Python/SimPy remains the single source of simulation truth; the web application consumes API results.
-4. React + TypeScript is approved as the final dashboard. Keep the current Streamlit prototype only as a temporary migration reference; remove it and the Streamlit dependency after React reaches feature parity, API integration, and all final checks pass.
+4. React + TypeScript is the final dashboard. The temporary Streamlit prototype and its dependency were removed in Task 13 after React reached feature parity, API integration, and all final checks passed.
 5. Never present mock values as simulation results. Any fixtures used during UI styling must be visibly labelled as demo data and replaced by API-backed results before integration is complete.
 6. Do not add a database, authentication, microservices, live GPS, real traffic, or inter-hospital transfers unless a documented project requirement justifies the added complexity.
 7. Update this roadmap and the compact progress dashboard after each accepted task. Do not create additional competing task lists.

@@ -67,7 +67,14 @@ class SimulationWorld:
         return travel_minutes(x1, y1, x2, y2, self.config, self.rng)
 
 
-def run_simulation(config: SimulationConfig) -> SimulationResult:
+def build_engine_world(config: SimulationConfig):
+    """Create the environment, world and processes without advancing time.
+
+    Shared by the instant ``run_simulation`` and the paced live runner
+    (``api/services/live_service.py``) so both execute exactly the same
+    SimPy processes; the live runner advances this environment with
+    ``env.step()`` instead of ``env.run``.
+    """
     rng = RandomStreams(config.seed)
     env = simpy.Environment()
     world = SimulationWorld(env, config, rng)
@@ -78,8 +85,11 @@ def run_simulation(config: SimulationConfig) -> SimulationResult:
     for hospital in world.hospitals.values():
         for item_id in hospital.inventory.items:
             env.process(hospital.inventory.periodic_review(item_id))
+    return env, world, incident, patients
 
-    env.run(until=config.horizon_minutes)
+
+def finalize_simulation(env, world, incident, patients, config: SimulationConfig) -> SimulationResult:
+    """Finalize busy-time traces and build the result at the horizon."""
     for hospital in world.hospitals.values():
         hospital._accumulate_busy()
 
@@ -133,6 +143,12 @@ def run_simulation(config: SimulationConfig) -> SimulationResult:
         seed=config.seed,
         strategy=config.allocation_strategy,
     )
+
+
+def run_simulation(config: SimulationConfig) -> SimulationResult:
+    env, world, incident, patients = build_engine_world(config)
+    env.run(until=config.horizon_minutes)
+    return finalize_simulation(env, world, incident, patients, config)
 
 
 def _effective_busy_time(
